@@ -1,38 +1,49 @@
 import { v } from "convex/values";
 import { QueryCtx, mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
-import { taskStatus } from "./schema";
+import { spaceValidator, taskStatus } from "./schema";
+import { campaignResolver, deleteCommentsFor, resolvePeople, resolvePlacement } from "./helpers";
 
-async function resolvePeople(
-  ctx: QueryCtx,
-  ids: Iterable<Id<"people">>,
-): Promise<Map<Id<"people">, Doc<"people">>> {
-  const people = new Map<Id<"people">, Doc<"people">>();
-  for (const id of ids) {
-    const person = await ctx.db.get("people", id);
-    if (person) people.set(id, person);
+type Space = "coding" | "content";
+
+const LIST_LIMIT = 1000;
+
+/** Tasks of a space. Tasks without `space` are coding (before and after the backfill). */
+async function tasksInSpace(ctx: QueryCtx, space: Space): Promise<Doc<"tasks">[]> {
+  if (space === "content") {
+    return await ctx.db
+      .query("tasks")
+      .withIndex("by_space", (q) => q.eq("space", "content"))
+      .take(LIST_LIMIT);
   }
-  return people;
+  const legacy = await ctx.db
+    .query("tasks")
+    .withIndex("by_space", (q) => q.eq("space", undefined))
+    .take(LIST_LIMIT);
+  const coding = await ctx.db
+    .query("tasks")
+    .withIndex("by_space", (q) => q.eq("space", "coding"))
+    .take(LIST_LIMIT);
+  return [...legacy, ...coding].sort((a, b) => a._creationTime - b._creationTime);
 }
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const tasks = await ctx.db.query("tasks").take(1000);
+  args: { space: v.optional(spaceValidator) },
+  handler: async (ctx, args) => {
+    const tasks = await tasksInSpace(ctx, args.space ?? "coding");
 
-    const projectIds = new Set(tasks.map((t) => t.projectId));
     const projects = new Map<Id<"projects">, Doc<"projects">>();
-    for (const id of projectIds) {
+    for (const id of new Set(tasks.map((t) => t.projectId))) {
+      if (!id) continue;
       const project = await ctx.db.get("projects", id);
       if (project) projects.set(id, project);
     }
 
-    const assigneeIds = new Set(
-      tasks
-        .map((t) => t.assigneeId)
-        .filter((id): id is Id<"people"> => id !== undefined),
+    const people = await resolvePeople(
+      ctx,
+      tasks.map((t) => t.assigneeId).filter((id): id is Id<"people"> => id !== undefined),
     );
-    const people = await resolvePeople(ctx, assigneeIds);
+    const resolveCampaign = campaignResolver(ctx);
 
     const result = [];
     for (const task of tasks) {
@@ -43,14 +54,17 @@ export const list = query({
       const coverUrl = task.attachmentIds?.[0]
         ? await ctx.storage.getUrl(task.attachmentIds[0])
         : null;
+      const { campaign, campaignProject } = await resolveCampaign(task);
       result.push({
         ...task,
-        project: projects.get(task.projectId) ?? null,
+        project: task.projectId ? (projects.get(task.projectId) ?? null) : null,
         assignee: task.assigneeId ? (people.get(task.assigneeId) ?? null) : null,
         subtaskTotal: subtasks.length,
         subtaskDone: subtasks.filter((s) => s.done).length,
         attachmentCount: task.attachmentIds?.length ?? 0,
         coverUrl,
+        campaign,
+        campaignProject,
       });
     }
     return result;
@@ -62,19 +76,19 @@ export const get = query({
   handler: async (ctx, args) => {
     const task = await ctx.db.get("tasks", args.id);
     if (!task) return null;
-    const project = await ctx.db.get("projects", task.projectId);
+    const project = task.projectId ? await ctx.db.get("projects", task.projectId) : null;
     const subtasksRaw = await ctx.db
       .query("subtasks")
       .withIndex("by_task", (q) => q.eq("taskId", task._id))
       .order("asc")
       .take(500);
 
-    const assigneeIds = new Set(
+    const people = await resolvePeople(
+      ctx,
       [task.assigneeId, ...subtasksRaw.map((s) => s.assigneeId)].filter(
         (id): id is Id<"people"> => id !== undefined,
       ),
     );
-    const people = await resolvePeople(ctx, assigneeIds);
 
     const assignee = task.assigneeId ? (people.get(task.assigneeId) ?? null) : null;
     const subtasks = subtasksRaw.map((s) => ({
@@ -89,7 +103,8 @@ export const get = query({
           })),
         )
       : [];
-    return { ...task, project, assignee, subtasks, attachments };
+    const { campaign, campaignProject } = await campaignResolver(ctx)(task);
+    return { ...task, project, assignee, subtasks, attachments, campaign, campaignProject };
   },
 });
 
@@ -98,22 +113,55 @@ export const create = mutation({
     title: v.string(),
     description: v.optional(v.string()),
     status: taskStatus,
-    projectId: v.id("projects"),
+    projectId: v.optional(v.id("projects")),
     assigneeId: v.optional(v.id("people")),
     attachmentIds: v.optional(v.array(v.id("_storage"))),
+    space: v.optional(spaceValidator),
+    campaignId: v.optional(v.id("campaigns")),
+    campaignProjectId: v.optional(v.id("campaignProjects")),
+    createdById: v.optional(v.id("people")),
   },
   handler: async (ctx, args) => {
     const title = args.title.trim();
     if (!title) throw new Error("Title is required");
-    const project = await ctx.db.get("projects", args.projectId);
-    if (!project) throw new Error("Project not found");
+    const space: Space = args.space ?? "coding";
+
+    if (args.createdById && !(await ctx.db.get("people", args.createdById))) {
+      throw new Error("Person not found");
+    }
+
+    if (space === "coding") {
+      if (!args.projectId) throw new Error("Project is required");
+      const project = await ctx.db.get("projects", args.projectId);
+      if (!project) throw new Error("Project not found");
+      return await ctx.db.insert("tasks", {
+        title,
+        description: args.description?.trim() || undefined,
+        status: args.status,
+        projectId: args.projectId,
+        assigneeId: args.assigneeId,
+        attachmentIds: args.attachmentIds,
+        space: "coding",
+        createdById: args.createdById,
+      });
+    }
+
+    if (args.projectId) throw new Error("Content tasks cannot have a coding project");
+    const placement = await resolvePlacement(
+      ctx,
+      { campaignId: undefined, campaignProjectId: undefined },
+      { campaignId: args.campaignId, campaignProjectId: args.campaignProjectId },
+    );
     return await ctx.db.insert("tasks", {
       title,
       description: args.description?.trim() || undefined,
       status: args.status,
-      projectId: args.projectId,
       assigneeId: args.assigneeId,
       attachmentIds: args.attachmentIds,
+      space: "content",
+      campaignId: placement.campaignId,
+      campaignProjectId: placement.campaignProjectId,
+      createdById: args.createdById,
     });
   },
 });
@@ -125,6 +173,8 @@ type TaskPatch = Partial<{
   projectId: Id<"projects">;
   assigneeId: Id<"people"> | undefined;
   attachmentIds: Id<"_storage">[];
+  campaignId: Id<"campaigns"> | undefined;
+  campaignProjectId: Id<"campaignProjects"> | undefined;
 }>;
 
 export const update = mutation({
@@ -136,10 +186,13 @@ export const update = mutation({
     projectId: v.optional(v.id("projects")),
     assigneeId: v.optional(v.union(v.id("people"), v.null())),
     attachmentIds: v.optional(v.array(v.id("_storage"))),
+    campaignId: v.optional(v.union(v.id("campaigns"), v.null())),
+    campaignProjectId: v.optional(v.union(v.id("campaignProjects"), v.null())),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get("tasks", args.id);
     if (!existing) throw new Error("Task not found");
+    const space: Space = existing.space ?? "coding";
 
     const patch: TaskPatch = {};
     if (args.title !== undefined) {
@@ -153,12 +206,25 @@ export const update = mutation({
     }
     if (args.status !== undefined) patch.status = args.status;
     if (args.projectId !== undefined) {
+      if (space === "content") throw new Error("Content tasks cannot have a coding project");
       const project = await ctx.db.get("projects", args.projectId);
       if (!project) throw new Error("Project not found");
       patch.projectId = args.projectId;
     }
     if (args.assigneeId !== undefined) {
       patch.assigneeId = args.assigneeId === null ? undefined : args.assigneeId;
+    }
+    if (args.campaignId !== undefined || args.campaignProjectId !== undefined) {
+      if (space === "coding" && (args.campaignId || args.campaignProjectId)) {
+        throw new Error("Coding tasks cannot be placed in a campaign");
+      }
+      const placement = await resolvePlacement(
+        ctx,
+        { campaignId: existing.campaignId, campaignProjectId: existing.campaignProjectId },
+        { campaignId: args.campaignId, campaignProjectId: args.campaignProjectId },
+      );
+      patch.campaignId = placement.campaignId;
+      patch.campaignProjectId = placement.campaignProjectId;
     }
     if (args.attachmentIds !== undefined) {
       patch.attachmentIds = args.attachmentIds;
@@ -190,6 +256,7 @@ export const remove = mutation({
         await ctx.storage.delete(id);
       }
     }
+    await deleteCommentsFor(ctx, { taskId: args.id });
     await ctx.db.delete("tasks", args.id);
     return null;
   },

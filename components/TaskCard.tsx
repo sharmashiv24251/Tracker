@@ -5,6 +5,8 @@ import { useMutation } from "convex/react";
 import { FunctionReturnType } from "convex/server";
 import { Paperclip, ListChecks, Trash2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
+import { TaskSpace } from "@/lib/status";
+import { CampaignLabel } from "./content/campaigns/CampaignPicker";
 import { Avatar } from "./ui/Avatar";
 import { ProjectIcon } from "./ui/ProjectIcon";
 
@@ -13,7 +15,9 @@ type TaskListItem = FunctionReturnType<typeof api.tasks.list>[number];
 export function TaskCard({
   task,
   onClick,
+  space = "coding",
 }: {
+  space?: TaskSpace;
   task: TaskListItem;
   onClick: () => void;
 }) {
@@ -50,11 +54,17 @@ export function TaskCard({
         />
       )}
 
-      {task.project && (
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-          <ProjectIcon name={task.project.name} color={task.project.color} size="xs" />
-          {task.project.name}
+      {space === "content" ? (
+        <div className="mb-1.5 flex min-w-0">
+          <CampaignLabel campaign={task.campaign} project={task.campaignProject} />
         </div>
+      ) : (
+        task.project && (
+          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+            <ProjectIcon name={task.project.name} color={task.project.color} size="xs" />
+            {task.project.name}
+          </div>
+        )
       )}
 
       <div className="text-[13px] font-medium leading-snug text-foreground">{task.title}</div>

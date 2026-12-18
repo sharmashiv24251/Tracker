@@ -8,12 +8,20 @@
  * @module
  */
 
+import type * as campaigns from "../campaigns.js";
+import type * as comments from "../comments.js";
 import type * as files from "../files.js";
+import type * as helpers from "../helpers.js";
+import type * as migrations from "../migrations.js";
+import type * as notifications from "../notifications.js";
 import type * as people from "../people.js";
 import type * as projects from "../projects.js";
+import type * as references from "../references.js";
 import type * as seed from "../seed.js";
 import type * as subtasks from "../subtasks.js";
 import type * as tasks from "../tasks.js";
+import type * as unfurl from "../unfurl.js";
+import type * as whiteboard from "../whiteboard.js";
 
 import type {
   ApiFromModules,
@@ -22,12 +30,20 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  campaigns: typeof campaigns;
+  comments: typeof comments;
   files: typeof files;
+  helpers: typeof helpers;
+  migrations: typeof migrations;
+  notifications: typeof notifications;
   people: typeof people;
   projects: typeof projects;
+  references: typeof references;
   seed: typeof seed;
   subtasks: typeof subtasks;
   tasks: typeof tasks;
+  unfurl: typeof unfurl;
+  whiteboard: typeof whiteboard;
 }>;
 
 /**

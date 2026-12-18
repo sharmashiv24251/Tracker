@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -83,9 +83,12 @@ function ProjectRow({
   const updateProject = useMutation(api.projects.update);
   const [name, setName] = useState(project.name);
 
-  useEffect(() => {
+  // Resync the draft when the name changes elsewhere (adjusting state during render).
+  const [syncedName, setSyncedName] = useState(project.name);
+  if (syncedName !== project.name) {
+    setSyncedName(project.name);
     setName(project.name);
-  }, [project.name]);
+  }
 
   return (
     <div className="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-surface-hover">

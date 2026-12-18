@@ -4,7 +4,7 @@ import { FunctionReturnType } from "convex/server";
 import { UserRound } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Doc, Id } from "@/convex/_generated/dataModel";
-import { STATUSES, STATUS_CONFIG, Status } from "@/lib/status";
+import { Status, TaskSpace, statusLabel, statusesFor } from "@/lib/status";
 import { Avatar } from "./ui/Avatar";
 import { Dropdown } from "./ui/Dropdown";
 import { ProjectIcon } from "./ui/ProjectIcon";
@@ -15,16 +15,18 @@ type Person = FunctionReturnType<typeof api.people.list>[number];
 export function StatusPicker({
   value,
   onChange,
+  space = "coding",
 }: {
   value: Status;
   onChange: (s: Status) => void;
+  space?: TaskSpace;
 }) {
   return (
     <Dropdown
       value={value}
       onChange={onChange}
-      options={STATUSES.map((s) => ({ value: s, label: STATUS_CONFIG[s].label }))}
-      renderTrigger={() => <StatusBadge status={value} />}
+      options={statusesFor(space).map((s) => ({ value: s, label: statusLabel(s, space) }))}
+      renderTrigger={() => <StatusBadge status={value} space={space} />}
       renderOption={(opt) => (
         <span className="inline-flex items-center gap-1.5">
           <StatusDot status={opt.value} /> {opt.label}
@@ -40,14 +42,14 @@ export function ProjectPicker({
   onChange,
 }: {
   projects: Doc<"projects">[];
-  value: Id<"projects">;
+  value: Id<"projects"> | null;
   onChange: (id: Id<"projects">) => void;
 }) {
   const current = projects.find((p) => p._id === value);
   return (
-    <Dropdown
-      value={value}
-      onChange={onChange}
+    <Dropdown<string>
+      value={value ?? ""}
+      onChange={(v) => onChange(v as Id<"projects">)}
       options={projects.map((p) => ({ value: p._id, label: p.name }))}
       renderTrigger={() => (
         <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface-hover">

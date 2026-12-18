@@ -16,6 +16,8 @@ const KNOWN_COLORS: Record<string, string> = {
   "shivansh sharma": "#6366f1",
   "saransh": "#10b981",
   "saransh haseeja": "#10b981",
+  "saransh hasija": "#10b981",
+  "clara": "#ec4899",
 };
 
 function colorForName(name: string) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { FunctionReturnType } from "convex/server";
 import { Plus, Trash2 } from "lucide-react";
@@ -79,10 +79,12 @@ export function PeopleModal({ open, onClose }: { open: boolean; onClose: () => v
 function PersonRow({ person, onDelete }: { person: Person; onDelete: () => void }) {
   const updatePerson = useMutation(api.people.update);
   const [name, setName] = useState(person.name);
-
-  useEffect(() => {
+  // Follow renames made elsewhere (adjusting state during render, not in an effect).
+  const [syncedName, setSyncedName] = useState(person.name);
+  if (syncedName !== person.name) {
+    setSyncedName(person.name);
     setName(person.name);
-  }, [person.name]);
+  }
 
   return (
     <div className="group flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-surface-hover">

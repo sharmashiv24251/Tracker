@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { deleteCommentsFor } from "./helpers";
 
 export const PROJECT_PALETTE = [
   "#5c6ce0",
@@ -60,6 +61,7 @@ export const remove = mutation({
           await ctx.storage.delete(storageId);
         }
       }
+      await deleteCommentsFor(ctx, { taskId: task._id });
       await ctx.db.delete("tasks", task._id);
     }
     await ctx.db.delete("projects", args.id);

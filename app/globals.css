@@ -205,3 +205,37 @@ body {
 .animate-fade-up {
   animation: fade-up 0.2s ease-out both;
 }
+
+/* --- References (REFS): link-preview shimmer -------------------------------------------- */
+
+@keyframes ref-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.ref-shimmer {
+  overflow: hidden;
+}
+.ref-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--surface) 55%, transparent) 50%,
+    transparent 80%
+  );
+  animation: ref-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ref-shimmer::after {
+    animation: none;
+    background: color-mix(in srgb, var(--surface) 25%, transparent);
+  }
+}

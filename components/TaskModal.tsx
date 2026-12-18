@@ -1,39 +1,68 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { FunctionReturnType } from "convex/server";
-import { CheckSquare, Loader2, Plus, Square, Trash2, UploadCloud, X, ZoomIn } from "lucide-react";
+import {
+  CheckSquare,
+  Loader2,
+  Plus,
+  Square,
+  Trash2,
+  UploadCloud,
+  X,
+  ZoomIn,
+} from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { Status } from "@/lib/status";
+import { Status, TaskSpace } from "@/lib/status";
+import { useIdentity } from "@/lib/identity";
 import { useUploadImage } from "@/lib/useUploadImage";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { AssigneePicker, ProjectPicker, StatusPicker } from "./pickers";
 import { ImageLightbox, LightboxImage } from "./ImageLightbox";
+import { CampaignPicker } from "./content/campaigns/CampaignPicker";
+import { CommentThread } from "./comments/CommentThread";
 
 type TaskDetail = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type SubtaskDetail = TaskDetail["subtasks"][number];
 type Person = FunctionReturnType<typeof api.people.list>[number];
+
+/** Campaign placement for a new content task (usually the active filter). */
+export type CampaignPlacement = {
+  campaignId: Id<"campaigns"> | null;
+  projectId: Id<"campaignProjects"> | null;
+};
+
+const UNSORTED: CampaignPlacement = { campaignId: null, projectId: null };
 
 export function TaskModal({
   open,
   onClose,
   taskId,
   defaultStatus = "todo",
+  space = "coding",
+  defaultCampaign,
 }: {
   open: boolean;
   onClose: () => void;
   taskId: Id<"tasks"> | null;
   defaultStatus?: Status;
+  /** The board a new task is created on. Existing tasks use their own space. */
+  space?: TaskSpace;
+  /** Content only: where a new task is filed. Defaults to Unsorted. */
+  defaultCampaign?: CampaignPlacement;
 }) {
   const [activeId, setActiveId] = useState<Id<"tasks"> | null>(taskId);
-
-  useEffect(() => {
+  // Re-sync with the requested task whenever the modal opens or the request changes
+  // (adjusting state during render instead of in an effect).
+  const [synced, setSynced] = useState({ open, taskId });
+  if (synced.open !== open || synced.taskId !== taskId) {
+    setSynced({ open, taskId });
     if (open) setActiveId(taskId);
-  }, [open, taskId]);
+  }
 
   return (
     <Modal open={open} onClose={onClose} maxWidthClassName="max-w-xl">
@@ -41,7 +70,9 @@ export function TaskModal({
         <TaskEditor taskId={activeId} onClose={onClose} />
       ) : (
         <TaskCreateForm
+          space={space}
           defaultStatus={defaultStatus}
+          defaultCampaign={defaultCampaign ?? UNSORTED}
           onCreated={(id) => setActiveId(id)}
           onClose={onClose}
         />
@@ -51,14 +82,19 @@ export function TaskModal({
 }
 
 function TaskCreateForm({
+  space,
   defaultStatus,
+  defaultCampaign,
   onCreated,
   onClose,
 }: {
+  space: TaskSpace;
   defaultStatus: Status;
+  defaultCampaign: CampaignPlacement;
   onCreated: (id: Id<"tasks">) => void;
   onClose: () => void;
 }) {
+  const { me } = useIdentity();
   const projects = useQuery(api.projects.list) ?? [];
   const people = useQuery(api.people.list) ?? [];
   const createTask = useMutation(api.tasks.create);
@@ -67,25 +103,40 @@ function TaskCreateForm({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Status>(defaultStatus);
   const [projectId, setProjectId] = useState<Id<"projects"> | null>(null);
+  const [placement, setPlacement] = useState<CampaignPlacement>(defaultCampaign);
   const [assigneeId, setAssigneeId] = useState<Id<"people"> | null | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
 
-  const defaultAssignee = people.find((p) => p.name.toLowerCase().includes("shivansh")) ?? null;
-  const effectiveAssigneeId = assigneeId !== undefined ? assigneeId : (defaultAssignee?._id ?? null);
+  const isContent = space === "content";
+  // New tasks are assigned to whoever is using the app, unless changed.
+  const effectiveAssigneeId = assigneeId !== undefined ? assigneeId : (me?._id ?? null);
   const effectiveProjectId = projectId ?? projects[0]?._id ?? null;
+  const needsProject = !isContent && !effectiveProjectId;
 
   const submit = async () => {
     const trimmed = title.trim();
-    if (!trimmed || !effectiveProjectId || submitting) return;
+    if (!trimmed || needsProject || submitting) return;
     setSubmitting(true);
     try {
-      const id = await createTask({
+      const common = {
         title: trimmed,
         description: description.trim() || undefined,
         status,
-        projectId: effectiveProjectId,
         assigneeId: effectiveAssigneeId ?? undefined,
-      });
+        createdById: me?._id,
+      };
+      const id = isContent
+        ? await createTask({
+            ...common,
+            space: "content",
+            campaignId: placement.campaignId ?? undefined,
+            campaignProjectId: placement.projectId ?? undefined,
+          })
+        : await createTask({
+            ...common,
+            space: "coding",
+            projectId: effectiveProjectId ?? undefined,
+          });
       onCreated(id);
     } finally {
       setSubmitting(false);
@@ -126,21 +177,33 @@ function TaskCreateForm({
         className="mt-2 w-full resize-none bg-transparent text-[13px] leading-relaxed text-muted-strong outline-none placeholder:text-muted"
       />
 
-      {projects.length === 0 ? (
+      {!isContent && projects.length === 0 ? (
         <p className="mt-3 text-[12px] text-muted">
           Create a project first from the Projects menu.
         </p>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <StatusPicker value={status} onChange={setStatus} />
-          {effectiveProjectId && (
-            <ProjectPicker
-              projects={projects}
-              value={effectiveProjectId}
-              onChange={setProjectId}
+          <StatusPicker space={space} value={status} onChange={setStatus} />
+          {isContent ? (
+            <CampaignPicker
+              campaignId={placement.campaignId}
+              projectId={placement.projectId}
+              onChange={setPlacement}
             />
+          ) : (
+            effectiveProjectId && (
+              <ProjectPicker
+                projects={projects}
+                value={effectiveProjectId}
+                onChange={setProjectId}
+              />
+            )
           )}
-          <AssigneePicker people={people as Person[]} value={effectiveAssigneeId} onChange={setAssigneeId} />
+          <AssigneePicker
+            people={people as Person[]}
+            value={effectiveAssigneeId}
+            onChange={setAssigneeId}
+          />
         </div>
       )}
 
@@ -152,7 +215,7 @@ function TaskCreateForm({
           variant="primary"
           size="sm"
           onClick={() => void submit()}
-          disabled={!title.trim() || !effectiveProjectId || submitting}
+          disabled={!title.trim() || needsProject || submitting}
         >
           Create task
         </Button>
@@ -163,6 +226,29 @@ function TaskCreateForm({
 
 function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => void }) {
   const data = useQuery(api.tasks.get, { id: taskId });
+
+  if (data === undefined) {
+    return <div className="p-10 text-center text-[13px] text-muted">Loading…</div>;
+  }
+  if (data === null) {
+    return (
+      <div className="p-10 text-center text-[13px] text-muted">
+        This task was deleted.
+        <div className="mt-4">
+          <Button size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  // Keyed so the local title / description drafts start fresh for every task.
+  return <TaskEditorBody key={data._id} data={data} onClose={onClose} />;
+}
+
+function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => void }) {
+  const taskId = data._id;
+  const space: TaskSpace = data.space ?? "coding";
   const projects = useQuery(api.projects.list) ?? [];
   const people = (useQuery(api.people.list) ?? []) as Person[];
   const updateTask = useMutation(api.tasks.update);
@@ -172,8 +258,8 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
   const removeSubtask = useMutation(api.subtasks.remove);
   const uploadImage = useUploadImage();
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(data.title);
+  const [description, setDescription] = useState(data.description ?? "");
   const [newSubtask, setNewSubtask] = useState("");
   const [uploading, setUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -182,18 +268,10 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
   // attachment is removed, and stays on the right image if the list changes.
   const [viewerId, setViewerId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (data) {
-      setTitle(data.title);
-      setDescription(data.description ?? "");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?._id]);
-
   const uploadFiles = useCallback(
     async (files: File[] | FileList) => {
       const fileArray = Array.from(files).filter((f) => f.type.startsWith("image/"));
-      if (fileArray.length === 0 || uploading || !data) return;
+      if (fileArray.length === 0 || uploading) return;
       setUploading(true);
       try {
         const uploaded = await Promise.all(fileArray.map((f) => uploadImage(f)));
@@ -253,22 +331,6 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
       void uploadFiles(e.dataTransfer.files);
     }
   };
-
-  if (data === undefined) {
-    return <div className="p-10 text-center text-[13px] text-muted">Loading…</div>;
-  }
-  if (data === null) {
-    return (
-      <div className="p-10 text-center text-[13px] text-muted">
-        This task was deleted.
-        <div className="mt-4">
-          <Button size="sm" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      </div>
-    );
-  }
 
   const saveTitle = () => {
     const trimmed = title.trim();
@@ -332,14 +394,29 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
 
         <div className="flex flex-wrap gap-2">
           <StatusPicker
+            space={space}
             value={data.status}
             onChange={(status) => void updateTask({ id: taskId, status })}
           />
-          <ProjectPicker
-            projects={projects}
-            value={data.projectId}
-            onChange={(projectId) => void updateTask({ id: taskId, projectId })}
-          />
+          {space === "content" ? (
+            <CampaignPicker
+              campaignId={data.campaignId ?? null}
+              projectId={data.campaignProjectId ?? null}
+              onChange={(v) =>
+                void updateTask({
+                  id: taskId,
+                  campaignId: v.campaignId,
+                  campaignProjectId: v.projectId,
+                })
+              }
+            />
+          ) : (
+            <ProjectPicker
+              projects={projects}
+              value={data.projectId ?? null}
+              onChange={(projectId) => void updateTask({ id: taskId, projectId })}
+            />
+          )}
           <AssigneePicker
             people={people}
             value={data.assigneeId ?? null}
@@ -491,6 +568,10 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
         </div>
       </div>
 
+      <section className="border-t border-border px-5 pb-5 pt-4" aria-label="Comments">
+        <CommentThread target={{ kind: "task", id: taskId }} />
+      </section>
+
       <div className="flex items-center justify-between border-t border-border px-5 py-3">
         <button
           onClick={() => setConfirmDelete(true)}
@@ -540,10 +621,12 @@ function SubtaskRow({
   onDelete: () => void;
 }) {
   const [text, setText] = useState(subtask.text);
-
-  useEffect(() => {
+  // Follow edits made elsewhere (adjusting state during render instead of in an effect).
+  const [syncedText, setSyncedText] = useState(subtask.text);
+  if (syncedText !== subtask.text) {
+    setSyncedText(subtask.text);
     setText(subtask.text);
-  }, [subtask.text]);
+  }
 
   return (
     <div className="group flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-surface-hover">

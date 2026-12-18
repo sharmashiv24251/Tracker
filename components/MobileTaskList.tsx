@@ -14,11 +14,19 @@ import {
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { ARCHIVED_STATUS, STATUSES, STATUS_CONFIG, Status } from "@/lib/status";
-import { StatusBadge, StatusDot } from "./StatusBadge";
+import {
+  ARCHIVED_STATUS,
+  STATUS_CONFIG,
+  Status,
+  TaskSpace,
+  statusLabel,
+  statusesFor,
+} from "@/lib/status";
+import { StatusDot } from "./StatusBadge";
 import { Avatar } from "./ui/Avatar";
 import { ProjectIcon } from "./ui/ProjectIcon";
 import { StatusPicker } from "./pickers";
+import { CampaignLabel } from "./content/campaigns/CampaignPicker";
 
 type TaskListItem = FunctionReturnType<typeof api.tasks.list>[number];
 
@@ -26,7 +34,15 @@ export function MobileTaskList({
   tasks,
   onTaskClick,
   onAddTask,
+  space = "coding",
+  stickyTopClassName = "top-[108px]",
 }: {
+  space?: TaskSpace;
+  /**
+   * Where the status filter row sticks. Coding: under the 57px top bar + its 51px sticky
+   * toolbar (108px). Spaces whose toolbar scrolls away pass `top-[57px]`.
+   */
+  stickyTopClassName?: string;
   tasks: TaskListItem[];
   onTaskClick: (id: Id<"tasks">) => void;
   onAddTask: (status?: Status) => void;
@@ -37,6 +53,8 @@ export function MobileTaskList({
 
   const removeTask = useMutation(api.tasks.remove);
   const updateTask = useMutation(api.tasks.update);
+
+  const statuses = statusesFor(space);
 
   // Status counts ("All" leaves archived tasks out, matching the list it shows)
   const counts = useMemo(() => {
@@ -70,7 +88,10 @@ export function MobileTaskList({
         const q = searchQuery.toLowerCase();
         const matchTitle = t.title.toLowerCase().includes(q);
         const matchDesc = t.description?.toLowerCase().includes(q);
-        const matchProject = t.project?.name.toLowerCase().includes(q);
+        const matchProject =
+          t.project?.name.toLowerCase().includes(q) ||
+          t.campaign?.name.toLowerCase().includes(q) ||
+          t.campaignProject?.name.toLowerCase().includes(q);
         const matchAssignee = t.assignee?.name.toLowerCase().includes(q);
         if (!matchTitle && !matchDesc && !matchProject && !matchAssignee) {
           return false;
@@ -96,7 +117,7 @@ export function MobileTaskList({
   return (
     <div className="flex flex-1 flex-col px-4 pb-20 pt-1">
       {/* Mobile Controls: Status Filter Pills & Search Toggle */}
-      <div className="sticky top-[108px] z-20 -mx-4 bg-background/95 px-4 pb-3 pt-1 backdrop-blur-md">
+      <div className={`sticky ${stickyTopClassName} z-20 -mx-4 bg-background/95 px-4 pb-3 pt-1 backdrop-blur-md`}>
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
           {/* "All" filter pill */}
           <button
@@ -120,7 +141,7 @@ export function MobileTaskList({
           </button>
 
           {/* Status filter pills */}
-          {STATUSES.map((status) => {
+          {statuses.map((status) => {
             const config = STATUS_CONFIG[status];
             const isActive = selectedStatus === status;
             return (
@@ -142,7 +163,7 @@ export function MobileTaskList({
                 }
               >
                 <StatusDot status={status} />
-                {config.label}
+                {statusLabel(status, space)}
                 <span
                   className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold opacity-80"
                   style={
@@ -188,7 +209,11 @@ export function MobileTaskList({
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter tasks by name, assignee, project…"
+              placeholder={
+                space === "content"
+                  ? "Filter tasks by name, assignee, campaign…"
+                  : "Filter tasks by name, assignee, project…"
+              }
               className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted"
             />
             {searchQuery && (
@@ -213,7 +238,7 @@ export function MobileTaskList({
               {searchQuery
                 ? "Try clearing your search query"
                 : selectedStatus !== "all"
-                ? `No tasks in "${STATUS_CONFIG[selectedStatus].label}"`
+                ? `No tasks in "${statusLabel(selectedStatus, space)}"`
                 : "Create your first task to get started"}
             </p>
             {selectedStatus !== ARCHIVED_STATUS && (
@@ -245,26 +270,33 @@ export function MobileTaskList({
 
               {/* Top Row: Project & Quick Status Changer */}
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 truncate text-[11px] font-medium text-muted">
-                  {task.project ? (
-                    <>
-                      <ProjectIcon
-                        name={task.project.name}
-                        color={task.project.color}
-                        size="xs"
-                      />
-                      <span className="truncate">{task.project.name}</span>
-                    </>
-                  ) : (
-                    <span>General</span>
-                  )}
-                </div>
+                {space === "content" ? (
+                  <div className="flex min-w-0">
+                    <CampaignLabel campaign={task.campaign} project={task.campaignProject} />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 truncate text-[11px] font-medium text-muted">
+                    {task.project ? (
+                      <>
+                        <ProjectIcon
+                          name={task.project.name}
+                          color={task.project.color}
+                          size="xs"
+                        />
+                        <span className="truncate">{task.project.name}</span>
+                      </>
+                    ) : (
+                      <span>General</span>
+                    )}
+                  </div>
+                )}
 
                 <div
                   onClick={(e) => e.stopPropagation()}
                   className="shrink-0"
                 >
                   <StatusPicker
+                    space={space}
                     value={task.status}
                     onChange={(newStatus) => handleStatusChange(task._id, newStatus)}
                   />

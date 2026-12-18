@@ -44,6 +44,20 @@ export const remove = mutation({
     for (const subtask of subtasks) {
       await ctx.db.patch("subtasks", subtask._id, { assigneeId: undefined });
     }
+    const received = await ctx.db
+      .query("notifications")
+      .withIndex("by_recipientId", (q) => q.eq("recipientId", args.id))
+      .take(5000);
+    for (const n of received) {
+      await ctx.db.delete("notifications", n._id);
+    }
+    const sent = await ctx.db
+      .query("notifications")
+      .filter((q) => q.eq(q.field("actorId"), args.id))
+      .take(5000);
+    for (const n of sent) {
+      await ctx.db.delete("notifications", n._id);
+    }
     await ctx.db.delete("people", args.id);
     return null;
   },

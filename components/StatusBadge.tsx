@@ -1,4 +1,4 @@
-import { STATUS_CONFIG, Status } from "@/lib/status";
+import { STATUS_CONFIG, Status, TaskSpace, statusLabel } from "@/lib/status";
 
 export function StatusDot({ status }: { status: Status }) {
   const c = STATUS_CONFIG[status];
@@ -10,7 +10,13 @@ export function StatusDot({ status }: { status: Status }) {
   );
 }
 
-export function StatusBadge({ status }: { status: Status }) {
+export function StatusBadge({
+  status,
+  space = "coding",
+}: {
+  status: Status;
+  space?: TaskSpace;
+}) {
   const c = STATUS_CONFIG[status];
   return (
     <span
@@ -18,7 +24,7 @@ export function StatusBadge({ status }: { status: Status }) {
       style={{ color: c.colorVar, background: c.bgVar }}
     >
       <StatusDot status={status} />
-      {c.label}
+      {statusLabel(status, space)}
     </span>
   );
 }

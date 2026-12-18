@@ -17,7 +17,7 @@ import { useMutation } from "convex/react";
 import { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { STATUSES, Status } from "@/lib/status";
+import { Status, TaskSpace, statusesFor } from "@/lib/status";
 import { Column } from "./Column";
 import { TaskCard } from "./TaskCard";
 
@@ -27,7 +27,10 @@ export function Board({
   tasks,
   onTaskClick,
   onAddTask,
+  space = "coding",
 }: {
+  /** Which board this is; must match the `space` arg the parent passed to `tasks.list`. */
+  space?: TaskSpace;
   tasks: TaskListItem[];
   onTaskClick: (id: Id<"tasks">) => void;
   onAddTask: (status: Status) => void;
@@ -38,11 +41,11 @@ export function Board({
   const updateTask = useMutation(api.tasks.update).withOptimisticUpdate((localStore, args) => {
     const { id, status } = args;
     if (status === undefined) return;
-    const list = localStore.getQuery(api.tasks.list, {});
+    const list = localStore.getQuery(api.tasks.list, { space });
     if (list === undefined) return;
     localStore.setQuery(
       api.tasks.list,
-      {},
+      { space },
       list.map((t) => (t._id === id ? { ...t, status } : t)),
     );
   });
@@ -53,6 +56,7 @@ export function Board({
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
+  const statuses = statusesFor(space);
   const byStatus = (status: Status) => tasks.filter((t) => t.status === status);
 
   // Prioritize pointer location for drop target detection, fallback to bounding box
@@ -76,7 +80,7 @@ export function Board({
     if (!over) return;
 
     const newStatus = over.id as Status;
-    if (!STATUSES.includes(newStatus)) return;
+    if (!statuses.includes(newStatus)) return;
 
     const taskId = active.id as Id<"tasks">;
     const task = tasks.find((t) => t._id === taskId);
@@ -96,11 +100,12 @@ export function Board({
       onDragCancel={() => setActiveTask(null)}
     >
       {/* Fills the height left under the header; columns scroll on their own and the
-          board scrolls sideways when five columns don't fit at a readable width. */}
+          board scrolls sideways when the columns don't fit at a readable width. */}
       <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-4">
-        {STATUSES.map((status) => (
+        {statuses.map((status) => (
           <Column
             key={status}
+            space={space}
             status={status}
             tasks={byStatus(status)}
             onTaskClick={onTaskClick}
@@ -114,7 +119,7 @@ export function Board({
             className="rotate-2 shadow-2xl cursor-grabbing pointer-events-none"
             style={{ width: activeWidth ?? 288 }}
           >
-            <TaskCard task={activeTask} onClick={() => {}} />
+            <TaskCard task={activeTask} space={space} onClick={() => {}} />
           </div>
         )}
       </DragOverlay>

@@ -25,8 +25,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Who's working on what?",
-  description: "A simple task tracker",
+  title: "Envo HQ",
+  description: "Envo headquarters: coding board, content planner and a shared whiteboard.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

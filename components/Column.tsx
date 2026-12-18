@@ -4,7 +4,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { FunctionReturnType } from "convex/server";
 import { Archive, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { ARCHIVED_STATUS, STATUS_CONFIG, Status } from "@/lib/status";
+import { ARCHIVED_STATUS, STATUS_CONFIG, Status, TaskSpace, statusLabel } from "@/lib/status";
 import { TaskCard } from "./TaskCard";
 import { StatusDot } from "./StatusBadge";
 
@@ -15,7 +15,9 @@ export function Column({
   tasks,
   onTaskClick,
   onAddTask,
+  space = "coding",
 }: {
+  space?: TaskSpace;
   status: Status;
   tasks: TaskListItem[];
   onTaskClick: (id: TaskListItem["_id"]) => void;
@@ -23,6 +25,7 @@ export function Column({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const config = STATUS_CONFIG[status];
+  const label = statusLabel(status, space);
   const isArchive = status === ARCHIVED_STATUS;
 
   return (
@@ -37,14 +40,14 @@ export function Column({
         <h2
           className={`text-[13px] font-semibold ${isArchive ? "text-muted-strong" : "text-foreground"}`}
         >
-          {config.label}
+          {label}
         </h2>
         <span className="text-[12px] text-muted">{tasks.length}</span>
         {!isArchive && (
           <button
             onClick={() => onAddTask(status)}
             className="ml-auto rounded-md p-1 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-            aria-label={`Add task to ${config.label}`}
+            aria-label={`Add task to ${label}`}
           >
             <Plus size={14} />
           </button>
@@ -57,7 +60,7 @@ export function Column({
         } ${isArchive && !isOver ? "bg-surface-hover/30" : ""}`}
       >
         {tasks.map((task) => (
-          <TaskCard key={task._id} task={task} onClick={() => onTaskClick(task._id)} />
+          <TaskCard key={task._id} task={task} space={space} onClick={() => onTaskClick(task._id)} />
         ))}
         {tasks.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-[12px] text-muted">

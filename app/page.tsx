@@ -1,115 +1,56 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
-import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
-import { Status } from "@/lib/status";
-import { Header } from "@/components/Header";
-import { Board } from "@/components/Board";
-import { MobileTaskList } from "@/components/MobileTaskList";
-import { TaskModal } from "@/components/TaskModal";
-import { ProjectsModal } from "@/components/ProjectsModal";
-import { PeopleModal } from "@/components/PeopleModal";
-import { useFolder } from "@/components/FolderSwitcher";
-import { ContentComingSoon } from "@/components/ContentComingSoon";
+import { IdentityProvider, useIdentity } from "@/lib/identity";
+import { NavProvider, useNav } from "@/lib/nav";
+import { WhoAreYou } from "@/components/shell/WhoAreYou";
+import { TopBar } from "@/components/shell/TopBar";
 import { Portal } from "@/components/Portal";
+import { CodingSpace } from "@/components/coding/CodingSpace";
+import { ContentSpace } from "@/components/content/ContentSpace";
+import { WhiteboardSpace } from "@/components/whiteboard/WhiteboardSpace";
 
 export default function Home() {
-  const [folder, setFolder] = useFolder();
-  const tasks = useQuery(api.tasks.list);
+  return (
+    <IdentityProvider>
+      <NavProvider>
+        <Gate />
+      </NavProvider>
+    </IdentityProvider>
+  );
+}
 
-  const [selectedProjectId, setSelectedProjectId] = useState<Id<"projects"> | null>(null);
-  const [selectedAssigneeId, setSelectedAssigneeId] = useState<Id<"people"> | null>(null);
+function Gate() {
+  const { ready, me } = useIdentity();
 
-  const [taskModalOpen, setTaskModalOpen] = useState(false);
-  const [activeTaskId, setActiveTaskId] = useState<Id<"tasks"> | null>(null);
-  const [defaultStatus, setDefaultStatus] = useState<Status>("todo");
+  // Until people are loaded and localStorage has been read, render a neutral blank screen so
+  // returning users never see a flash of the "Who are you?" gate.
+  if (!ready) return <div className="min-h-dvh flex-1" aria-busy="true" />;
+  if (!me) return <WhoAreYou />;
+  return <App />;
+}
 
-  const [projectsOpen, setProjectsOpen] = useState(false);
-  const [peopleOpen, setPeopleOpen] = useState(false);
+function App() {
+  const { space } = useNav();
 
-  const filteredTasks = useMemo(() => {
-    if (!tasks) return [];
-    return tasks.filter((task) => {
-      if (selectedProjectId && task.projectId !== selectedProjectId) return false;
-      if (selectedAssigneeId && task.assigneeId !== selectedAssigneeId) return false;
-      return true;
-    });
-  }, [tasks, selectedProjectId, selectedAssigneeId]);
+  // Every fresh load starts at the welcome portal until a space is picked.
+  if (space === null) return <Portal />;
 
-  const openNewTask = (status: Status = "todo") => {
-    setActiveTaskId(null);
-    setDefaultStatus(status);
-    setTaskModalOpen(true);
-  };
-
-  const openTask = (id: Id<"tasks">) => {
-    setActiveTaskId(id);
-    setTaskModalOpen(true);
-  };
-
-  const goToPortal = () => {
-    setTaskModalOpen(false);
-    setProjectsOpen(false);
-    setPeopleOpen(false);
-    setFolder(null);
-  };
-
-  // Every fresh load starts at the welcome portal until a folder is picked.
-  if (folder === null) return <Portal onSelect={setFolder} />;
+  // On desktop the app is locked to the viewport so each space fills the area under the top
+  // bar and scrolls internally; mobile keeps normal page scrolling. The whiteboard is a
+  // pan/zoom canvas, so it is locked at every size.
+  const locked =
+    space === "whiteboard"
+      ? "h-dvh overflow-hidden"
+      : "min-h-screen md:h-dvh md:min-h-0 md:overflow-hidden";
 
   return (
-    // On desktop the app is locked to the viewport so the board fills the space under the
-    // header and each column scrolls on its own; mobile keeps normal page scrolling.
-    <div className="flex min-h-screen flex-1 flex-col md:h-dvh md:min-h-0 md:flex-none md:overflow-hidden">
-      <Header
-        folder={folder}
-        onFolderChange={setFolder}
-        onHome={goToPortal}
-        selectedProjectId={selectedProjectId}
-        onSelectProject={setSelectedProjectId}
-        selectedAssigneeId={selectedAssigneeId}
-        onSelectAssignee={setSelectedAssigneeId}
-        onNewTask={() => openNewTask()}
-        onOpenProjects={() => setProjectsOpen(true)}
-        onOpenPeople={() => setPeopleOpen(true)}
-      />
-
-      <main className="flex flex-1 flex-col pt-3 md:min-h-0 md:pt-5">
-        {folder === "content" ? (
-          <ContentComingSoon />
-        ) : tasks === undefined ? (
-          <div className="flex flex-1 items-center justify-center text-[13px] text-muted">
-            Loading…
-          </div>
-        ) : (
-          <>
-            {/* Desktop View: Full Kanban Board with Drag and Drop */}
-            <div className="hidden md:flex min-h-0 flex-1 flex-col">
-              <Board tasks={filteredTasks} onTaskClick={openTask} onAddTask={openNewTask} />
-            </div>
-
-            {/* Mobile View: Clean filterable list without drag-and-drop conflicts */}
-            <div className="flex md:hidden flex-1 flex-col">
-              <MobileTaskList
-                tasks={filteredTasks}
-                onTaskClick={openTask}
-                onAddTask={openNewTask}
-              />
-            </div>
-          </>
-        )}
-      </main>
-
-      <TaskModal
-        open={taskModalOpen}
-        onClose={() => setTaskModalOpen(false)}
-        taskId={activeTaskId}
-        defaultStatus={defaultStatus}
-      />
-      <ProjectsModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
-      <PeopleModal open={peopleOpen} onClose={() => setPeopleOpen(false)} />
+    <div className={`flex flex-1 flex-col ${locked}`}>
+      <TopBar />
+      <div className="flex min-h-0 flex-1 flex-col">
+        {space === "coding" && <CodingSpace />}
+        {space === "content" && <ContentSpace />}
+        {space === "whiteboard" && <WhiteboardSpace />}
+      </div>
     </div>
   );
 }
