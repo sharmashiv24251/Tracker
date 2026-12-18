@@ -1152,8 +1152,11 @@ export function WhiteboardSpace() {
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-8">
             <div className="flex animate-fade-up flex-col items-center gap-2 text-center">
               <ImagePlus size={20} className="text-muted-strong" strokeWidth={1.5} />
-              <p className="max-w-64 text-[13px] text-muted-strong">
-                Paste a screenshot, drop a photo, or press S for a sticky
+              <p className="font-heading text-[17px] font-semibold text-foreground">
+                Nothing pinned yet.
+              </p>
+              <p className="max-w-64 font-mono text-[12px] text-muted-strong">
+                paste a screenshot, drop a photo, or press S for a sticky
               </p>
             </div>
           </div>

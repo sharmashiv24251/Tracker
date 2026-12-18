@@ -22,7 +22,7 @@ import { useUploadImage } from "@/lib/useUploadImage";
 import type { FileRef } from "@/lib/upload";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
-import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { HoldButton } from "./ui/HoldButton";
 import { AssigneePicker, ProjectPicker, StatusPicker } from "./pickers";
 import { ImageLightbox, LightboxImage } from "./ImageLightbox";
 import { CampaignPicker } from "./content/campaigns/CampaignPicker";
@@ -241,7 +241,9 @@ function TaskCreateForm({
         </div>
       )}
       <div className="flex items-center justify-between">
-        <h2 className="text-[15px] font-semibold text-foreground">New task</h2>
+        <h2 className="font-heading text-[17px] font-bold tracking-tight text-foreground [font-stretch:110%]">
+          New task
+        </h2>
         <button
           onClick={onClose}
           className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
@@ -261,7 +263,7 @@ function TaskCreateForm({
             void submit();
           }
         }}
-        placeholder="Task title (optional with a photo)"
+        placeholder="What needs doing? (a photo also works)"
         className="mt-4 w-full bg-transparent text-[16px] font-medium text-foreground outline-none placeholder:text-muted"
       />
       <textarea
@@ -408,7 +410,6 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
   const [newSubtask, setNewSubtask] = useState("");
   const [uploading, setUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   // Track the viewed attachment by id so the viewer closes itself if that
   // attachment is removed, and stays on the right image if the list changes.
   const [viewerId, setViewerId] = useState<string | null>(null);
@@ -525,7 +526,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onBlur={saveTitle}
-            className="w-full bg-transparent text-[17px] font-semibold text-foreground outline-none placeholder:text-muted"
+            className="w-full bg-transparent font-heading text-[19px] font-bold tracking-tight text-foreground outline-none [font-stretch:105%] placeholder:text-muted"
             placeholder="Untitled"
           />
           <button
@@ -628,23 +629,21 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
                           <ZoomIn size={18} />
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeAttachment(a.id);
-                        }}
+                      <HoldButton
+                        variant="quiet"
+                        size="icon"
+                        onConfirm={() => removeAttachment(a.id)}
                         disabled={lastPhotoLocked}
                         title={
                           lastPhotoLocked
                             ? "Add a title before removing the last photo"
-                            : "Remove attachment"
+                            : "Hold to remove attachment"
                         }
-                        className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-0 disabled:group-hover:opacity-40 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100 [@media(hover:none)]:disabled:opacity-40"
-                        aria-label="Remove attachment"
+                        aria-label="Hold to remove attachment"
+                        className="absolute! right-1 top-1 size-6! rounded-md! bg-black/60! text-white! opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-0! disabled:group-hover:opacity-40! [@media(hover:none)]:size-7! [@media(hover:none)]:opacity-100 [@media(hover:none)]:disabled:opacity-40!"
                       >
                         <X size={12} />
-                      </button>
+                      </HoldButton>
                     </div>
                   ),
               )}
@@ -683,7 +682,9 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
                 <p className="text-[12px]">
                   <span className="font-medium text-foreground">Click to upload</span> or drag & drop images
                 </p>
-                <p className="text-[11px] text-muted">Supports clipboard paste (Ctrl+V / ⌘V)</p>
+                <p className="text-[11px] text-muted">
+                  or just paste one <span className="font-mono">(Ctrl+V / ⌘V)</span>
+                </p>
               </div>
             )}
           </label>
@@ -692,8 +693,11 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
         <div>
           <span className="mb-2 block text-[12px] font-semibold text-muted-strong">
             Subtasks
-            {data.subtasks.length > 0 &&
-              ` (${data.subtasks.filter((s) => s.done).length}/${data.subtasks.length})`}
+            {data.subtasks.length > 0 && (
+              <span className="ml-1.5 font-mono font-normal tabular-nums text-muted">
+                {data.subtasks.filter((s) => s.done).length}/{data.subtasks.length}
+              </span>
+            )}
           </span>
           <div className="space-y-0.5">
             {data.subtasks.map((s) => (
@@ -733,12 +737,19 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
       </section>
 
       <div className="flex items-center justify-between border-t border-border px-5 py-3">
-        <button
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-danger hover:opacity-80"
+        <HoldButton
+          variant="quiet"
+          size="sm"
+          onConfirm={() => {
+            void removeTask({ id: taskId });
+            onClose();
+          }}
+          aria-label="Hold to delete task"
+          title="Press and hold to delete the task, its subtasks and attachments"
+          className="-ml-3 text-danger!"
         >
           <Trash2 size={13} /> Delete task
-        </button>
+        </HoldButton>
         <Button size="sm" onClick={onClose}>
           Done
         </Button>
@@ -749,17 +760,6 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
         index={viewerIndex >= 0 ? viewerIndex : null}
         onIndexChange={(i) => setViewerId(viewerImages[i]?.id ?? null)}
         onClose={() => setViewerId(null)}
-      />
-
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={() => {
-          void removeTask({ id: taskId });
-          onClose();
-        }}
-        title="Delete this task?"
-        description="This permanently deletes the task, its subtasks, and its attachments."
       />
     </div>
   );
@@ -815,13 +815,16 @@ function SubtaskRow({
         onChange={onChangeAssignee}
         compact
       />
-      <button
-        onClick={onDelete}
-        className="shrink-0 text-muted opacity-0 transition-opacity hover:text-danger group-hover:opacity-100"
-        aria-label="Delete subtask"
+      <HoldButton
+        variant="quiet"
+        size="icon"
+        onConfirm={onDelete}
+        aria-label="Hold to delete subtask"
+        title="Hold to delete subtask"
+        className="size-6! shrink-0 rounded-md! opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
       >
         <X size={13} />
-      </button>
+      </HoldButton>
     </div>
   );
 }

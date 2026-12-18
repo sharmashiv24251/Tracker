@@ -28,7 +28,7 @@ export function NotificationBell() {
   const unread = useQuery(api.notifications.unreadCount, meId ? { recipientId: meId } : "skip");
   const count = unread ?? 0;
 
-  // Mirror the unread count in the tab title: "(3) Envo HQ".
+  // Mirror the unread count in the tab title: "(3) goodweird hq".
   useEffect(() => {
     if (!count) return;
     const base = document.title.replace(TITLE_PREFIX, "");
@@ -213,7 +213,7 @@ function Panel({
             <div className="flex size-9 items-center justify-center rounded-full bg-surface-hover text-muted">
               <Bell size={16} />
             </div>
-            <p className="text-[13px] text-muted">You&apos;re all caught up.</p>
+            <p className="text-[13px] text-muted">Nothing new. Suspiciously quiet.</p>
           </div>
         ) : (
           <ul className="flex flex-col gap-px">
@@ -276,7 +276,7 @@ function Row({ n, now, onOpen }: { n: Notification; now: number; onOpen: () => v
           <Icon size={11} className="shrink-0" />
           <span>{label}</span>
           <span aria-hidden>·</span>
-          <span>{relativeTime(n._creationTime, now)}</span>
+          <span className="font-mono text-[11px]">{relativeTime(n._creationTime, now)}</span>
         </div>
       </div>
       {unread && (

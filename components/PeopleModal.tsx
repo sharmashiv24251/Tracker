@@ -39,7 +39,7 @@ export function PeopleModal({ open, onClose }: { open: boolean; onClose: () => v
             />
           ))}
           {people.length === 0 && (
-            <p className="px-1 py-3 text-[13px] text-muted">No people yet.</p>
+            <p className="px-1 py-3 text-[13px] text-muted">Nobody here yet. Add the team below.</p>
           )}
         </div>
 

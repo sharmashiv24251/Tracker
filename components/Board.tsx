@@ -116,7 +116,7 @@ export function Board({
       <DragOverlay dropAnimation={{ duration: 150, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>
         {activeTask && (
           <div
-            className="rotate-2 shadow-2xl cursor-grabbing pointer-events-none"
+            className="rotate-[2.5deg] scale-[1.03] cursor-grabbing pointer-events-none rounded-xl shadow-2xl shadow-black/50 ring-1 ring-accent/50"
             style={{ width: activeWidth ?? 288 }}
           >
             <TaskCard task={activeTask} space={space} onClick={() => {}} />

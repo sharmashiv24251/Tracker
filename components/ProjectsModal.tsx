@@ -36,7 +36,7 @@ export function ProjectsModal({ open, onClose }: { open: boolean; onClose: () =>
             />
           ))}
           {projects.length === 0 && (
-            <p className="px-1 py-3 text-[13px] text-muted">No projects yet.</p>
+            <p className="px-1 py-3 text-[13px] text-muted">No projects yet. Name one below.</p>
           )}
         </div>
 

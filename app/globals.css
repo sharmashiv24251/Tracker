@@ -1,67 +1,41 @@
 @import "tailwindcss";
 
+/* Dark only: `dark:` variants always apply (html carries class="dark"). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f7f7f8;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --surface-hover: #f2f2f4;
-  --border: #e6e6ea;
-  --border-strong: #d8d8de;
-  --foreground: #17171a;
-  --muted: #85858c;
-  --muted-strong: #57575e;
-  --accent: #5c6ce0;
-  --accent-hover: #4c5bd6;
+  /* goodweird HQ: dark only. */
+  color-scheme: dark;
+  --background: #0a0a0b;
+  --surface: #151517;
+  --surface-raised: #1b1b1e;
+  --surface-hover: #222226;
+  --border: #29292e;
+  --border-strong: #37373e;
+  --foreground: #f4f4f1;
+  --muted: #8d8d94;
+  --muted-strong: #b6b6bb;
+  /* goodweird electric blue (#2B3BFF), lifted a touch so it reads on near-black. */
+  --brand: #2b3bff;
+  --accent: #4d5bff;
+  --accent-hover: #6370ff;
   --accent-foreground: #ffffff;
-  --accent-soft: #eceeff;
-  --danger: #e5484d;
-  --danger-soft: #fdecec;
+  --accent-soft: #1a1e4d;
+  --danger: #ff4d4f;
+  --danger-soft: #3a1c1e;
 
-  --status-todo: #85858c;
-  --status-todo-bg: #f0f0f2;
-  --status-progress: #3d6bf5;
-  --status-progress-bg: #eaf0ff;
-  --status-done: #1a9e6f;
-  --status-done-bg: #e7f8f1;
-  --status-hold: #c8760a;
-  --status-hold-bg: #fdf1e0;
-  --status-archived: #a6a6ad;
-  --status-archived-bg: #eeeef1;
+  --status-todo: #9a9aa2;
+  --status-todo-bg: #1f1f24;
+  --status-progress: #7d89ff;
+  --status-progress-bg: #1c2050;
+  --status-done: #3ecf94;
+  --status-done-bg: #103227;
+  --status-hold: #e4a341;
+  --status-hold-bg: #3a2a10;
+  --status-archived: #6c6c74;
+  --status-archived-bg: #1a1a1e;
 
-  --shadow-color: 220 20% 40%;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0b0b0d;
-    --surface: #17171a;
-    --surface-raised: #1c1c20;
-    --surface-hover: #212126;
-    --border: #2a2a2f;
-    --border-strong: #38383f;
-    --foreground: #f2f2f4;
-    --muted: #8f8f97;
-    --muted-strong: #b4b4bb;
-    --accent: #7b88ec;
-    --accent-hover: #8d99f0;
-    --accent-foreground: #0b0b0d;
-    --accent-soft: #23264a;
-    --danger: #f2555a;
-    --danger-soft: #3a1f21;
-
-    --status-todo: #9a9aa2;
-    --status-todo-bg: #1f1f24;
-    --status-progress: #6f95ff;
-    --status-progress-bg: #1a2340;
-    --status-done: #3ecf94;
-    --status-done-bg: #103227;
-    --status-hold: #e4a341;
-    --status-hold-bg: #3a2a10;
-    --status-archived: #6c6c74;
-    --status-archived-bg: #1a1a1e;
-
-    --shadow-color: 220 40% 2%;
-  }
+  --shadow-color: 230 40% 2%;
 }
 
 @theme inline {
@@ -74,6 +48,7 @@
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-strong: var(--muted-strong);
+  --color-brand: var(--brand);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-foreground: var(--accent-foreground);
@@ -93,7 +68,7 @@
   --color-status-archived-bg: var(--status-archived-bg);
 
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: var(--font-plex-mono);
   --font-serif: var(--font-serif);
   --font-heading: var(--font-heading);
 }
@@ -237,5 +212,36 @@ body {
   .ref-shimmer::after {
     animation: none;
     background: color-mix(in srgb, var(--surface) 25%, transparent);
+  }
+}
+
+/* --- goodweird: hold-to-delete fill ---------------------------------------------------- */
+
+.hold-btn {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+/* --- goodweird: the wordmark's "weird" half wobbles a little on hover ------------------ */
+
+@keyframes gw-wobble {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-4deg) scale(1.04); }
+  60% { transform: rotate(3deg); }
+}
+
+.group:hover .gw-weird,
+.group:focus-visible .gw-weird {
+  animation: gw-wobble 0.5s ease-in-out;
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .gw-weird,
+  .group:focus-visible .gw-weird {
+    animation: none;
   }
 }

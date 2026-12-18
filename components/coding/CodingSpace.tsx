@@ -101,7 +101,7 @@ export function CodingSpace() {
                   : "text-muted-strong hover:bg-surface-hover"
               }`}
             >
-              All Projects
+              All projects
             </button>
             {projects.map((project) => (
               <button

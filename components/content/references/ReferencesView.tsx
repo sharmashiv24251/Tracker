@@ -215,11 +215,11 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
               <span className="inline-block h-3.5 w-24 animate-pulse rounded bg-surface-hover align-middle" />
             ) : (
               <span>
-                <span className="font-medium tabular-nums text-foreground">{count}</span>{" "}
+                <span className="font-mono font-medium tabular-nums text-foreground">{count}</span>{" "}
                 {count === 1 ? "reference" : "references"}
                 <span className="hidden lg:inline">
                   {" "}
-                  · paste a link or drop a file anywhere to add
+                  · paste a link or drop a file anywhere
                 </span>
               </span>
             )}
@@ -263,7 +263,7 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
         <div className="animate-overlay-in pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent/70 bg-accent-soft/70 backdrop-blur-[2px] sm:inset-3">
           <div className="flex flex-col items-center gap-2 text-center">
             <ImagePlus size={28} className="text-accent" />
-            <div className="text-[14px] font-semibold text-foreground">Drop to add a reference</div>
+            <div className="font-heading text-[16px] font-bold text-foreground">Drop it here</div>
             <div className="text-[12px] text-muted-strong">Images, videos, files or links</div>
           </div>
         </div>
@@ -334,7 +334,7 @@ function EmptyState({
     ? `Nothing saved for ${label} yet`
     : hasAny
       ? "Nothing here yet"
-      : "Start your reference library";
+      : "No references yet";
   return (
     <div className="flex flex-1 items-start justify-center pt-2 md:items-center md:pt-0">
       <button
@@ -354,10 +354,10 @@ function EmptyState({
           ))}
         </div>
         <div className="space-y-1.5">
-          <div className="font-heading text-[16px] font-semibold text-foreground">{heading}</div>
+          <div className="font-heading text-[18px] font-bold text-foreground [font-stretch:105%]">{heading}</div>
           <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-muted">
-            Paste a link anywhere on this page, or drop images, videos and files here. Great posts,
-            reels, threads and videos — keep them all in one place.
+            Paste a link anywhere on this page, or drop images, videos and files here. The good
+            posts, reels and threads you keep meaning to come back to.
           </p>
         </div>
         <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-foreground shadow-sm shadow-accent/20 transition-colors group-hover:bg-accent-hover">

@@ -303,7 +303,7 @@ export function ReferenceComposer({
         )}
 
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
-          <h2 className="text-[15px] font-semibold text-foreground">Add reference</h2>
+          <h2 className="font-heading text-[17px] font-bold text-foreground [font-stretch:105%]">Add reference</h2>
           <button
             type="button"
             onClick={close}
@@ -337,7 +337,7 @@ export function ReferenceComposer({
                       void save();
                     }
                   }}
-                  placeholder="Paste a link — YouTube, Instagram, X, Reddit, LinkedIn…"
+                  placeholder="paste the good stuff: YouTube, Instagram, X, Reddit…"
                   inputMode="url"
                   autoComplete="off"
                   spellCheck={false}
@@ -357,7 +357,7 @@ export function ReferenceComposer({
                     <div className="text-[13px] font-medium text-foreground">
                       {linkKindLabel(parsed)}
                     </div>
-                    <div className="truncate text-[12px] text-muted">
+                    <div className="truncate font-mono text-[11px] text-muted">
                       <span className="text-muted-strong">{parsed.host}</span>
                       {shortPath(parsed)}
                     </div>
@@ -370,7 +370,7 @@ export function ReferenceComposer({
                 </div>
               ) : text.trim() ? (
                 <p className="px-0.5 text-[12px] text-muted">
-                  That doesn&apos;t look like a link yet — paste a full URL like https://…
+                  Not a link yet. Paste the full thing, https:// and all.
                 </p>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-[12px] text-muted">
@@ -412,7 +412,7 @@ export function ReferenceComposer({
                         )}
                       </div>
                       <div className="truncate text-[11px] text-muted" title={f.name}>
-                        {formatBytes(f.size)} · {f.name}
+                        <span className="font-mono text-[10.5px]">{formatBytes(f.size)}</span> · {f.name}
                       </div>
                       {problem && (
                         <div className="text-[11px] leading-snug text-danger">{problem}</div>
@@ -449,7 +449,7 @@ export function ReferenceComposer({
             value={note}
             disabled={busy}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Why is this a good reference? (optional)"
+            placeholder="why this one? (optional, but future you will ask)"
             rows={3}
             className="block w-full resize-none rounded-lg border border-border bg-surface px-3 py-2 text-[13px] leading-relaxed text-foreground outline-none transition-colors placeholder:text-muted focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
           />

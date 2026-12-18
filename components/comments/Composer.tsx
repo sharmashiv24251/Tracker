@@ -441,7 +441,7 @@ export function Composer({
                         <div className="truncate text-[12px] font-medium text-foreground">
                           {img.file.name || "File"}
                         </div>
-                        <div className="text-[11px] text-muted">{formatBytes(img.file.size)}</div>
+                        <div className="font-mono text-[10.5px] text-muted">{formatBytes(img.file.size)}</div>
                       </div>
                     </div>
                   )}
@@ -474,7 +474,7 @@ export function Composer({
               onClick={syncFromElement}
               onFocus={syncFromElement}
               onBlur={() => setMention(null)}
-              placeholder={dragging ? "Drop files to attach" : "Comment, @mention someone…"}
+              placeholder={dragging ? "Let go to attach" : "Say something, @ someone…"}
               aria-label="Write a comment"
               role="combobox"
               aria-autocomplete="list"

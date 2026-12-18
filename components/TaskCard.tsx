@@ -8,6 +8,7 @@ import { api } from "@/convex/_generated/api";
 import { TaskSpace } from "@/lib/status";
 import { CampaignLabel } from "./content/campaigns/CampaignPicker";
 import { Avatar } from "./ui/Avatar";
+import { HoldButton } from "./ui/HoldButton";
 import { ProjectIcon } from "./ui/ProjectIcon";
 
 type TaskListItem = FunctionReturnType<typeof api.tasks.list>[number];
@@ -28,12 +29,6 @@ export function TaskCard({
     id: task._id,
   });
 
-  const handleDelete = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    void removeTask({ id: task._id });
-  };
-
   return (
     <div
       ref={setNodeRef}
@@ -43,7 +38,7 @@ export function TaskCard({
       style={{
         opacity: isDragging ? 0.3 : 1,
       }}
-      className="card-shadow group cursor-pointer touch-none rounded-xl border border-border bg-surface p-3.5 transition-colors hover:border-border-strong"
+      className="card-shadow group cursor-pointer touch-none rounded-xl border border-border bg-surface p-3.5 transition-[border-color,transform] duration-150 hover:-translate-y-px hover:border-border-strong active:translate-y-0"
     >
       {task.coverUrl && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -83,7 +78,7 @@ export function TaskCard({
       )}
 
       <div className="mt-3 flex items-center justify-between">
-        <div className="flex items-center gap-3 text-[11px] text-muted">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-muted">
           {task.subtaskTotal > 0 && (
             <span className="inline-flex items-center gap-1">
               <ListChecks size={12} />
@@ -98,16 +93,27 @@ export function TaskCard({
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleDelete}
+          {/* Hold to delete. The wrapper keeps the press from starting a drag or opening
+              the task. */}
+          <span
             onPointerDown={(e) => e.stopPropagation()}
-            title="Delete task"
-            aria-label="Delete task"
-            className="rounded-md p-1 text-muted opacity-0 transition-all hover:bg-danger-soft hover:text-danger group-hover:opacity-100 focus:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
+            className="flex"
           >
-            <Trash2 size={13} />
-          </button>
+            <HoldButton
+              variant="quiet"
+              size="icon"
+              onConfirm={() => void removeTask({ id: task._id })}
+              title="Hold to delete task"
+              aria-label="Hold to delete task"
+              className="size-6! rounded-md! opacity-0 group-hover:opacity-100 focus:opacity-100"
+            >
+              <Trash2 size={13} />
+            </HoldButton>
+          </span>
           {task.assignee && <Avatar name={task.assignee.name} size="xs" />}
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useNav } from "@/lib/nav";
+import { Wordmark } from "@/components/ui/Logo";
 import { SpaceSwitcher } from "./SpaceSwitcher";
 import { NotificationBell } from "./NotificationBell";
 import { AccountSwitcher } from "./AccountSwitcher";
@@ -19,10 +20,17 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => go({ space: null })}
-            title="Back to Envo headquarters"
-            className="block max-w-full truncate rounded-sm font-heading text-[15px] font-semibold tracking-tight text-foreground transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-[16px]"
+            title="Back to goodweird hq"
+            aria-label="Back to goodweird hq"
+            className="group flex items-end gap-1.5 rounded-sm text-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            Envo HQ
+            <Wordmark className="h-7 sm:h-8" title="goodweird" />
+            <span
+              aria-hidden
+              className="mb-[4px] hidden font-mono text-[11px] font-medium leading-none text-muted transition-colors group-hover:text-foreground min-[400px]:inline"
+            >
+              hq
+            </span>
           </button>
         </h1>
 

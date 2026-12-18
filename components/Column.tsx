@@ -38,11 +38,11 @@ export function Column({
           <StatusDot status={status} />
         )}
         <h2
-          className={`text-[13px] font-semibold ${isArchive ? "text-muted-strong" : "text-foreground"}`}
+          className={`font-heading text-[14px] font-bold tracking-tight [font-stretch:110%] ${isArchive ? "text-muted-strong" : "text-foreground"}`}
         >
           {label}
         </h2>
-        <span className="text-[12px] text-muted">{tasks.length}</span>
+        <span className="font-mono text-[11px] tabular-nums text-muted">{tasks.length}</span>
         {!isArchive && (
           <button
             onClick={() => onAddTask(status)}
@@ -64,7 +64,7 @@ export function Column({
         ))}
         {tasks.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-[12px] text-muted">
-            {isArchive ? "Drag finished tasks here" : "No tasks"}
+            {isArchive ? "drag finished tasks here to rest" : "all quiet. suspiciously."}
           </div>
         )}
       </div>

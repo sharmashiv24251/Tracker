@@ -6,7 +6,7 @@ import { ExternalLink, Loader2, RotateCw, Trash2, X } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { Avatar } from "@/components/ui/Avatar";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { HoldButton } from "@/components/ui/HoldButton";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { DownloadButton } from "@/components/comments/CommentImages";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
@@ -177,15 +177,15 @@ function DetailHeader({
           <RotateCw size={14} className={pending ? "animate-spin" : ""} />
         </button>
       )}
-      <button
-        type="button"
-        onClick={onDelete}
-        className="inline-flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
-        title="Delete reference"
-        aria-label="Delete reference"
+      <HoldButton
+        onConfirm={onDelete}
+        variant="quiet"
+        size="icon"
+        title="Hold to delete (comments go with it)"
+        aria-label="Hold to delete reference"
       >
         <Trash2 size={14} />
-      </button>
+      </HoldButton>
       <button type="button" onClick={onClose} className={iconBtn} aria-label="Close">
         <X size={16} />
       </button>
@@ -209,7 +209,6 @@ export function ReferenceDetail({
   const remove = useMutation(api.references.remove);
   const refresh = useMutation(api.references.refreshPreview);
   const now = useNow();
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   // Deleted (here or by someone else) or a stale link from a notification: close quietly.
@@ -242,7 +241,10 @@ export function ReferenceDetail({
       item={item}
       display={display}
       onRefresh={() => void refresh({ id: item._id }).catch(() => {})}
-      onDelete={() => setConfirmOpen(true)}
+      onDelete={() => {
+        onClose();
+        void remove({ id: item._id });
+      }}
       onClose={onClose}
       className={className}
     />
@@ -254,7 +256,7 @@ export function ReferenceDetail({
         onClose={onClose}
         label={display.title}
         panelClassName="max-w-5xl max-h-[calc(100dvh-1rem)] md:h-[min(90dvh,860px)] md:max-h-none"
-        escDisabled={confirmOpen || lightboxUrl !== null}
+        escDisabled={lightboxUrl !== null}
         escBlursFields
       >
         {header("flex md:hidden")}
@@ -274,10 +276,10 @@ export function ReferenceDetail({
                   value={item.title ?? ""}
                   placeholder={display.title}
                   onSave={(next) => void update({ id: item._id, title: next }).catch(() => {})}
-                  className="font-heading text-[17px] font-semibold leading-snug text-foreground"
+                  className="font-heading text-[18px] font-bold leading-snug text-foreground [font-stretch:105%]"
                 />
                 {item.kind === "link" && (item.authorName || item.siteName || display.host) && (
-                  <div className="flex items-center gap-1.5 px-0 text-[12px] text-muted">
+                  <div className="flex items-center gap-1.5 px-0 font-mono text-[11.5px] text-muted">
                     <span className="truncate">
                       {[item.authorName, item.siteName || display.host].filter(Boolean).join(" · ")}
                     </span>
@@ -310,7 +312,7 @@ export function ReferenceDetail({
                     label="Note"
                   multiline
                   value={item.note ?? ""}
-                  placeholder="Why is this a good reference?"
+                  placeholder="what makes it good?"
                   onSave={(next) => void update({ id: item._id, note: next }).catch(() => {})}
                   className="min-h-[2.25rem] whitespace-pre-wrap text-[13px] leading-relaxed text-foreground"
                 />
@@ -344,7 +346,7 @@ export function ReferenceDetail({
                         <span className="text-muted">·</span>
                       </>
                     )}
-                    <span className="shrink-0">{relativeTime(item._creationTime, now)}</span>
+                    <span className="shrink-0 font-mono text-[11.5px]">{relativeTime(item._creationTime, now)}</span>
                   </span>
                 </div>
               </div>
@@ -356,16 +358,6 @@ export function ReferenceDetail({
           </div>
         </div>
       </ModalShell>
-      <ConfirmDialog
-        open={confirmOpen}
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          onClose();
-          void remove({ id: item._id });
-        }}
-        title="Delete this reference?"
-        description="It will be removed for everyone, together with its comments. This can't be undone."
-      />
       <ImageLightbox
         images={lightboxUrl ? [{ id: item._id, url: lightboxUrl, fileId: item.media?.id }] : []}
         index={lightboxUrl ? 0 : null}

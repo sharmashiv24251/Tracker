@@ -94,7 +94,7 @@ export function ContentTodoView({ filter }: { filter: ContentFilter }) {
             ))}
           </div>
           {tasks !== undefined && (
-            <span className="shrink-0 text-[12px] text-muted">
+            <span className="shrink-0 font-mono text-[11.5px] text-muted">
               {filteredTasks.length} {filteredTasks.length === 1 ? "task" : "tasks"}
             </span>
           )}

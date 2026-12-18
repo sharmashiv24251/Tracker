@@ -6,6 +6,7 @@ import { firstName, useIdentity } from "@/lib/identity";
 import { SPACES } from "@/components/shell/SpaceSwitcher";
 import { NotificationBell } from "@/components/shell/NotificationBell";
 import { AccountSwitcher } from "@/components/shell/AccountSwitcher";
+import { Wordmark } from "@/components/ui/Logo";
 
 /** Full-screen welcome portal shown on every fresh load, before a space is opened. */
 export function Portal() {
@@ -21,15 +22,18 @@ export function Portal() {
 
       <div className="flex flex-1 flex-col items-center justify-center px-6 pb-20 pt-4">
         <div className="flex w-full max-w-4xl flex-col items-center">
-          <h1 className="animate-fade-up text-center font-heading text-[22px] font-semibold tracking-tight text-foreground sm:text-[28px]">
-            Welcome to Envo headquarters.
+          <h1 className="group animate-fade-up flex items-end gap-2 text-foreground">
+            <Wordmark className="h-14 sm:h-20" title="goodweird" />
+            <span className="mb-[7px] font-mono text-[13px] font-medium leading-none text-muted sm:mb-[10px] sm:text-[15px]">
+              hq
+            </span>
           </h1>
           {me && (
             <p
-              className="animate-fade-up mt-2 text-center text-[13px] text-muted"
+              className="animate-fade-up mt-4 text-center text-[14px] text-muted-strong sm:mt-5"
               style={{ animationDelay: "40ms" }}
             >
-              Good to see you, {firstName(me.name)}. Where to?
+              Hey {firstName(me.name)}. Where to?
             </p>
           )}
 
@@ -43,7 +47,7 @@ export function Portal() {
                 className="group animate-fade-up relative flex min-h-32 flex-col items-start justify-between gap-6 rounded-2xl border border-border bg-surface p-5 text-left card-shadow transition-[border-color,background-color,transform] duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-0 sm:min-h-44 sm:p-6"
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent transition-[background-color,color,transform] duration-200 group-hover:-rotate-6 group-hover:bg-brand group-hover:text-white group-focus-visible:bg-brand group-focus-visible:text-white motion-reduce:group-hover:rotate-0">
                     <Icon size={20} />
                   </div>
                   <ArrowRight
@@ -52,7 +56,7 @@ export function Portal() {
                   />
                 </div>
                 <div>
-                  <div className="font-heading text-[16px] font-semibold tracking-tight text-foreground sm:text-[17px]">
+                  <div className="font-heading text-[17px] font-bold tracking-tight text-foreground [font-stretch:110%] sm:text-[19px]">
                     {label}
                   </div>
                   <div className="mt-1 text-[13px] text-muted">{subline}</div>

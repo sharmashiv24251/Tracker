@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { FunctionArgs, FunctionReturnType } from "convex/server";
 import { MessageSquare, Trash2 } from "lucide-react";
@@ -9,6 +8,7 @@ import { Doc, Id } from "@/convex/_generated/dataModel";
 import { firstName, useIdentity } from "@/lib/identity";
 import { extractMentionIds } from "@/lib/mentions";
 import { Avatar } from "@/components/ui/Avatar";
+import { HoldButton } from "@/components/ui/HoldButton";
 import { CommentImages } from "./CommentImages";
 import { Composer, LocalAttachment } from "./Composer";
 import type { FileRef } from "@/lib/upload";
@@ -90,7 +90,6 @@ export function CommentThread({
     target.kind === "reference" ? { referenceId: target.id } : { taskId: target.id };
   const comments = useQuery(api.comments.list, listArgs);
   const now = useNow();
-  const [confirmId, setConfirmId] = useState<Id<"comments"> | null>(null);
 
   const addMutation = useMutation(api.comments.add);
   // Built per send so the optimistic comment can show the composer's local image previews.
@@ -129,7 +128,7 @@ export function CommentThread({
       <div className="flex items-center gap-1.5 text-[12px] font-medium text-muted-strong">
         <MessageSquare size={13} className="text-muted" />
         <span>Comments</span>
-        {count > 0 && <span className="tabular-nums text-muted">{count}</span>}
+        {count > 0 && <span className="font-mono tabular-nums text-muted">{count}</span>}
       </div>
 
       {comments === undefined ? (
@@ -145,17 +144,15 @@ export function CommentThread({
           ))}
         </div>
       ) : comments.length === 0 ? (
-        <p className="text-[12.5px] text-muted">No comments yet.</p>
+        <p className="text-[12.5px] text-muted">Nothing said yet.</p>
       ) : (
         <ul className="flex flex-col gap-3.5">
           {comments.map((comment) => {
             const pending = comment._id.startsWith(OPTIMISTIC_PREFIX);
             const mine = me !== null && comment.authorId === me._id;
-            const confirming = confirmId === comment._id;
             return (
               <li
                 key={comment._id}
-                onMouseLeave={() => confirming && setConfirmId(null)}
                 className={`group flex gap-2.5 transition-opacity ${pending ? "opacity-60" : ""}`}
               >
                 {comment.author ? (
@@ -175,33 +172,21 @@ export function CommentThread({
                     <time
                       dateTime={new Date(comment._creationTime).toISOString()}
                       title={fullTime(comment._creationTime)}
-                      className="shrink-0 text-[11.5px] text-muted"
+                      className="shrink-0 font-mono text-[10.5px] text-muted"
                     >
                       {pending ? "sending…" : relativeTime(comment._creationTime, now)}
                     </time>
                     {mine && !pending && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!confirming) {
-                            setConfirmId(comment._id);
-                            return;
-                          }
-                          setConfirmId(null);
-                          void removeComment({ id: comment._id });
-                        }}
-                        onBlur={() => confirming && setConfirmId(null)}
-                        aria-label={confirming ? "Confirm delete comment" : "Delete comment"}
-                        title={confirming ? "Click again to delete" : "Delete comment"}
-                        className={`ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] transition-[opacity,colors] focus-visible:opacity-100 ${
-                          confirming
-                            ? "bg-danger-soft font-medium text-danger opacity-100"
-                            : "text-muted hover:bg-surface-hover hover:text-danger sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                        }`}
+                      <HoldButton
+                        variant="quiet"
+                        size="icon"
+                        onConfirm={() => void removeComment({ id: comment._id })}
+                        aria-label="Hold to delete comment"
+                        title="Hold to delete comment"
+                        className="ml-auto size-6! shrink-0 rounded-md! focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                       >
                         <Trash2 size={12} />
-                        {confirming && "Delete"}
-                      </button>
+                      </HoldButton>
                     )}
                   </div>
                   {comment.body && (

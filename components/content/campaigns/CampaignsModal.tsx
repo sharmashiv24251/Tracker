@@ -9,6 +9,7 @@ import { Doc } from "@/convex/_generated/dataModel";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
+import { HoldButton } from "@/components/ui/HoldButton";
 import { ProjectGlyph } from "./CampaignPicker";
 
 type Campaign = FunctionReturnType<typeof api.campaigns.list>[number];
@@ -16,9 +17,8 @@ type Campaign = FunctionReturnType<typeof api.campaigns.list>[number];
 /** Colours a campaign dot cycles through when clicked (matches the backend palette). */
 const COLORS = ["#e5484d", "#5c6ce0", "#1a9e6f", "#c8760a", "#a855f7", "#0891b2", "#d6409f", "#65a30d"];
 
-type PendingDelete =
-  | { kind: "campaign"; campaign: Campaign }
-  | { kind: "project"; campaign: Campaign; project: Doc<"campaignProjects"> };
+/** Deleting a campaign also removes its projects, so it keeps a dialog that says so. */
+type PendingDelete = { kind: "campaign"; campaign: Campaign };
 
 /** Add / rename / delete campaigns and the projects inside them. */
 export function CampaignsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -46,14 +46,12 @@ export function CampaignsModal({ open, onClose }: { open: boolean; onClose: () =
               key={campaign._id}
               campaign={campaign}
               onDelete={() => setPendingDelete({ kind: "campaign", campaign })}
-              onDeleteProject={(project) =>
-                setPendingDelete({ kind: "project", campaign, project })
-              }
+              onDeleteProject={(project) => void removeProject({ id: project._id })}
             />
           ))}
           {campaigns?.length === 0 && (
             <p className="px-1 py-3 text-[13px] text-muted">
-              No campaigns yet. Add one below — e.g. a product or brand you create content for.
+              No campaigns yet. Add one below: a product or brand you make things for.
             </p>
           )}
           {campaigns === undefined && (
@@ -86,22 +84,10 @@ export function CampaignsModal({ open, onClose }: { open: boolean; onClose: () =
         onClose={() => setPendingDelete(null)}
         onConfirm={() => {
           if (!pendingDelete) return;
-          if (pendingDelete.kind === "campaign") {
-            void removeCampaign({ id: pendingDelete.campaign._id });
-          } else {
-            void removeProject({ id: pendingDelete.project._id });
-          }
+          void removeCampaign({ id: pendingDelete.campaign._id });
         }}
-        title={
-          pendingDelete?.kind === "project"
-            ? `Delete "${pendingDelete.project.name}"?`
-            : `Delete "${pendingDelete?.campaign.name}"?`
-        }
-        description={
-          pendingDelete?.kind === "project"
-            ? `References and to-dos in this project stay in ${pendingDelete.campaign.name}, just without a project. Nothing else is deleted.`
-            : "Its projects are removed. References and to-dos filed under it are kept and become Unsorted."
-        }
+        title={`Delete "${pendingDelete?.campaign.name}"?`}
+        description="Its projects are removed. References and to-dos filed under it are kept and become Unsorted."
       />
     </Modal>
   );
@@ -194,7 +180,16 @@ function ProjectRow({
         value={project.name}
         onSave={(name) => void updateProject({ id: project._id, name })}
       />
-      <DeleteButton label="Delete project" onClick={onDelete} />
+      <HoldButton
+        onConfirm={onDelete}
+        variant="quiet"
+        size="icon"
+        aria-label={`Hold to delete ${project.name}`}
+        title="Hold to delete. Its references and to-dos stay in the campaign."
+        className="size-6! shrink-0 rounded-md sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+      >
+        <Trash2 size={14} />
+      </HoldButton>
     </div>
   );
 }

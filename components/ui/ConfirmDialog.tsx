@@ -2,6 +2,7 @@
 
 import { Modal } from "./Modal";
 import { Button } from "./Button";
+import { HoldButton } from "./HoldButton";
 
 export function ConfirmDialog({
   open,
@@ -29,16 +30,29 @@ export function ConfirmDialog({
           <Button variant="secondary" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant={danger ? "danger" : "primary"}
-            size="sm"
-            onClick={() => {
-              onConfirm();
-              onClose();
-            }}
-          >
-            {confirmLabel}
-          </Button>
+          {danger ? (
+            // Destructive: press and hold for 2 s, so nothing goes by accident.
+            <HoldButton
+              size="sm"
+              onConfirm={() => {
+                onConfirm();
+                onClose();
+              }}
+            >
+              {confirmLabel}
+            </HoldButton>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                onConfirm();
+                onClose();
+              }}
+            >
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

@@ -24,6 +24,7 @@ import {
 } from "@/lib/status";
 import { StatusDot } from "./StatusBadge";
 import { Avatar } from "./ui/Avatar";
+import { HoldButton } from "./ui/HoldButton";
 import { ProjectIcon } from "./ui/ProjectIcon";
 import { StatusPicker } from "./pickers";
 import { CampaignLabel } from "./content/campaigns/CampaignPicker";
@@ -105,11 +106,6 @@ export function MobileTaskList({
   const newTaskStatus: Status =
     selectedStatus === "all" || selectedStatus === ARCHIVED_STATUS ? "todo" : selectedStatus;
 
-  const handleDelete = (e: React.MouseEvent, taskId: Id<"tasks">) => {
-    e.stopPropagation();
-    void removeTask({ id: taskId });
-  };
-
   const handleStatusChange = (taskId: Id<"tasks">, status: Status) => {
     void updateTask({ id: taskId, status });
   };
@@ -130,7 +126,7 @@ export function MobileTaskList({
           >
             All
             <span
-              className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+              className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums ${
                 selectedStatus === "all"
                   ? "bg-background/20 text-background"
                   : "bg-border text-muted"
@@ -165,7 +161,7 @@ export function MobileTaskList({
                 <StatusDot status={status} />
                 {statusLabel(status, space)}
                 <span
-                  className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold opacity-80"
+                  className="rounded-full px-1.5 py-0.2 font-mono text-[10px] font-semibold tabular-nums opacity-80"
                   style={
                     isActive
                       ? {
@@ -233,13 +229,15 @@ export function MobileTaskList({
         {filteredTasks.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-12 text-center">
             <SlidersHorizontal size={24} className="mb-2 text-muted" />
-            <p className="text-[13px] font-medium text-foreground">No tasks found</p>
+            <p className="font-heading text-[15px] font-bold tracking-tight text-foreground [font-stretch:110%]">
+              Nothing here
+            </p>
             <p className="mt-0.5 text-[12px] text-muted">
               {searchQuery
-                ? "Try clearing your search query"
+                ? "Try a shorter search, or clear it"
                 : selectedStatus !== "all"
-                ? `No tasks in "${statusLabel(selectedStatus, space)}"`
-                : "Create your first task to get started"}
+                ? `"${statusLabel(selectedStatus, space)}" is empty right now`
+                : "Add the first task and get things moving"}
             </p>
             {selectedStatus !== ARCHIVED_STATUS && (
               <button
@@ -324,7 +322,7 @@ export function MobileTaskList({
 
               {/* Bottom Row: Subtasks, Attachments, Assignee, Delete */}
               <div className="mt-3 flex items-center justify-between pt-1 text-[11px] text-muted">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 font-mono">
                   {task.subtaskTotal > 0 && (
                     <span
                       className={`inline-flex items-center gap-1 font-medium ${
@@ -346,14 +344,19 @@ export function MobileTaskList({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => handleDelete(e, task._id)}
-                    aria-label="Delete task"
-                    className="rounded-md p-1.5 text-muted hover:bg-danger-soft hover:text-danger active:bg-danger-soft active:text-danger"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  {/* Hold to delete; the wrapper keeps the press from opening the task. */}
+                  <span onClick={(e) => e.stopPropagation()} className="flex">
+                    <HoldButton
+                      variant="quiet"
+                      size="icon"
+                      onConfirm={() => void removeTask({ id: task._id })}
+                      title="Hold to delete task"
+                      aria-label="Hold to delete task"
+                      className="size-7! rounded-md!"
+                    >
+                      <Trash2 size={13} />
+                    </HoldButton>
+                  </span>
                   {task.assignee && (
                     <Avatar name={task.assignee.name} size="xs" />
                   )}

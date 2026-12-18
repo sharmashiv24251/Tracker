@@ -24,6 +24,7 @@ import {
   StickyColor,
   StrokeColor,
 } from "@/lib/whiteboard";
+import { HoldButton } from "@/components/ui/HoldButton";
 import { BoardItem, DEFAULT_TEXT_SIZE, TEXT_SIZES, Tool } from "./types";
 
 const panel = "bg-surface-raised border border-border rounded-xl card-shadow-lg";
@@ -49,9 +50,9 @@ function ToolButton({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-100 disabled:pointer-events-none disabled:opacity-35 ${
+      className={`flex size-8 shrink-0 items-center justify-center rounded-lg transition-[color,background-color,transform] duration-100 active:scale-90 disabled:pointer-events-none disabled:opacity-35 ${
         active
-          ? "bg-accent-soft text-accent"
+          ? "bg-accent text-white"
           : "text-muted-strong hover:bg-surface-hover hover:text-foreground"
       }`}
     >
@@ -78,10 +79,10 @@ function Swatch({
       aria-label={title}
       aria-pressed={active}
       onClick={onClick}
-      className="flex size-7 shrink-0 items-center justify-center rounded-lg hover:bg-surface-hover"
+      className="flex size-7 shrink-0 items-center justify-center rounded-lg transition-transform duration-100 hover:bg-surface-hover active:scale-90"
     >
       <span
-        className={`size-[18px] rounded-full border border-black/10 transition-shadow dark:border-white/10 ${
+        className={`size-[18px] rounded-full border border-white/10 transition-shadow ${
           active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface-raised" : ""
         }`}
         style={{ background: color }}
@@ -231,7 +232,7 @@ export function ZoomControls({
         type="button"
         title="Zoom to 100%"
         onClick={onReset}
-        className="h-8 min-w-12 rounded-lg px-1.5 text-[12px] font-medium text-muted-strong tabular-nums hover:bg-surface-hover hover:text-foreground"
+        className="h-8 min-w-12 rounded-lg px-1.5 font-mono text-[12px] font-medium text-muted-strong tabular-nums hover:bg-surface-hover hover:text-foreground"
       >
         {Math.round(scale * 100)}%
       </button>
@@ -266,7 +267,7 @@ export function CapacityChip({ count }: { count: number }) {
               style={{ width: `${pct * 100}%` }}
             />
           </span>
-          <span className="font-medium text-muted-strong tabular-nums">
+          <span className="font-mono font-medium text-muted-strong tabular-nums">
             {count} <span className="text-muted">/ {MAX_ITEMS}</span>
           </span>
         </>
@@ -340,9 +341,15 @@ export function ContextBar({
       <ToolButton title="Bring to front" onClick={onFront}>
         <ArrowUpToLine size={15} />
       </ToolButton>
-      <ToolButton title="Delete (⌫)" onClick={onDelete}>
+      <HoldButton
+        variant="quiet"
+        size="icon"
+        title="Hold to delete (or ⌫)"
+        aria-label="Hold to delete"
+        onConfirm={onDelete}
+      >
         <Trash2 size={15} />
-      </ToolButton>
+      </HoldButton>
     </div>
   );
 }

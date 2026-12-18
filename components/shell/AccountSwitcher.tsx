@@ -44,8 +44,8 @@ export function AccountSwitcher() {
 
       <Popover open={open} onClose={close} anchorRef={triggerRef} className="w-56">
         <div role="menu" aria-label="Viewing as">
-          <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
-            Viewing as
+          <div className="px-2.5 pb-1 pt-1.5 font-mono text-[11px] text-muted">
+            viewing as
           </div>
           {people.map((person) => {
             const active = person._id === me._id;

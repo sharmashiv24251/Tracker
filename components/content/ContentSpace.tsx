@@ -56,7 +56,7 @@ export function ContentSpace() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => go({ contentTab: id })}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors ${
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.96] ${
                     active
                       ? "bg-accent-soft text-accent"
                       : "text-muted-strong hover:bg-surface-hover hover:text-foreground"
