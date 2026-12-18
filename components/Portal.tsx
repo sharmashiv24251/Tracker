@@ -20,7 +20,7 @@ export function Portal() {
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center px-6 pb-20 pt-4">
-        <div className="flex w-full max-w-3xl flex-col items-center">
+        <div className="flex w-full max-w-4xl flex-col items-center">
           <h1 className="animate-fade-up text-center font-heading text-[22px] font-semibold tracking-tight text-foreground sm:text-[28px]">
             Welcome to Envo headquarters.
           </h1>
@@ -33,7 +33,7 @@ export function Portal() {
             </p>
           )}
 
-          <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:mt-10 sm:grid-cols-3 sm:gap-4">
+          <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:mt-10 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             {SPACES.map(({ id, label, subline, Icon }, i) => (
               <button
                 key={id}

@@ -13,16 +13,18 @@ import { PreparedImage, prepareImage } from "./image";
  */
 export type FileRef = Id<"files"> | Id<"_storage">;
 
-export type UploadArea = "tasks" | "comments" | "references" | "whiteboard";
+export type UploadArea = "tasks" | "comments" | "references" | "whiteboard" | "drive";
 export type FileKind = "image" | "video" | "file";
 
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 /** Videos and any other file. */
 export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
+/** Drive: any file, images included, up to 5 GB. */
+export const MAX_DRIVE_FILE_BYTES = 5 * 1024 * 1024 * 1024;
 
 /** Areas where any file may be uploaded; the others take images only. */
 export function acceptsAnyFile(area: UploadArea): boolean {
-  return area === "comments" || area === "references";
+  return area === "comments" || area === "references" || area === "drive";
 }
 
 export function fileKind(contentType: string | null | undefined): FileKind {
@@ -44,6 +46,11 @@ export function validateUpload(file: File, area: UploadArea): string | null {
   const kind = fileKind(file.type);
   if (!acceptsAnyFile(area) && kind !== "image") return "Only images can be added here";
   if (file.size === 0) return "This file is empty";
+  if (area === "drive") {
+    return file.size > MAX_DRIVE_FILE_BYTES
+      ? `Too large (${formatBytes(file.size)}) — Drive files are capped at 5 GB`
+      : null;
+  }
   if (kind === "image" && file.size > MAX_IMAGE_BYTES) {
     return `Too large (${formatBytes(file.size)}) — images are capped at 50 MB`;
   }
@@ -65,14 +72,47 @@ export type UploadedFile = {
 
 type SignedPut = { key: string; url: string; headers: Record<string, string> };
 
+/** Thrown when an upload is cancelled through its `AbortSignal`. */
+export class UploadCancelledError extends Error {
+  constructor() {
+    super("Upload cancelled");
+    this.name = "UploadCancelledError";
+  }
+}
+
+export function isUploadCancelled(err: unknown): boolean {
+  return err instanceof UploadCancelledError;
+}
+
+export type UploadStage = "preparing" | "uploading" | "finishing";
+
+export type UploadOptions = {
+  /** Aborting cancels the upload until the bytes are sent; nothing is saved. */
+  signal?: AbortSignal;
+  /** Called as the upload moves through its stages. */
+  onStage?: (stage: UploadStage) => void;
+};
+
+function throwIfAborted(signal: AbortSignal | undefined) {
+  if (signal?.aborted) throw new UploadCancelledError();
+}
+
 /** PUTs a blob straight to the bucket with a signed URL, reporting bytes sent. */
 function putWithProgress(
   target: SignedPut,
   body: Blob,
   onProgress?: (loaded: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new UploadCancelledError());
+      return;
+    }
     const xhr = new XMLHttpRequest();
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    xhr.onloadend = () => signal?.removeEventListener("abort", onAbort);
     xhr.open("PUT", target.url);
     for (const [name, value] of Object.entries(target.headers)) {
       xhr.setRequestHeader(name, value);
@@ -82,10 +122,10 @@ function putWithProgress(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new Error("Upload failed"));
+      else reject(new Error(`Upload failed (${xhr.status || "network error"})`));
     };
     xhr.onerror = () => reject(new Error("Upload failed — check your connection"));
-    xhr.onabort = () => reject(new Error("Upload cancelled"));
+    xhr.onabort = () => reject(new UploadCancelledError());
     xhr.send(body);
   });
 }
@@ -107,16 +147,22 @@ export function useUpload(area: UploadArea) {
       onProgress?: (fraction: number) => void,
       /** Pass when the caller already ran `prepareImage(file)`, to skip a second decode. */
       alreadyPrepared?: PreparedImage,
+      options?: UploadOptions,
     ): Promise<UploadedFile> => {
+      const signal = options?.signal;
       const problem = validateUpload(file, area);
       if (problem) throw new Error(problem);
 
+      options?.onStage?.("preparing");
+      // Previews are made for images up to the usual image cap; decoding a multi-hundred-MB
+      // original in the browser is slow and can run out of memory.
       const prepared: PreparedImage =
         alreadyPrepared ??
-        (fileKind(file.type) === "image"
+        (fileKind(file.type) === "image" && file.size <= MAX_IMAGE_BYTES
           ? await prepareImage(file)
           : { width: null, height: null, preview: null });
       const preview = prepared.preview;
+      throwIfAborted(signal);
 
       const signed = await createUpload({
         area,
@@ -125,23 +171,37 @@ export function useUpload(area: UploadArea) {
         name: file.name || undefined,
         preview: preview ? { contentType: "image/webp", size: preview.size } : undefined,
       });
+      throwIfAborted(signal);
+      options?.onStage?.("uploading");
 
       const total = file.size + (preview?.size ?? 0);
       let sentOriginal = 0;
       let sentPreview = 0;
       const report = () => onProgress?.(total > 0 ? (sentOriginal + sentPreview) / total : 1);
       await Promise.all([
-        putWithProgress(signed.original, file, (n) => {
-          sentOriginal = n;
-          report();
-        }),
+        putWithProgress(
+          signed.original,
+          file,
+          (n) => {
+            sentOriginal = n;
+            report();
+          },
+          signal,
+        ),
         signed.preview && preview
-          ? putWithProgress(signed.preview, preview, (n) => {
-              sentPreview = n;
-              report();
-            })
+          ? putWithProgress(
+              signed.preview,
+              preview,
+              (n) => {
+                sentPreview = n;
+                report();
+              },
+              signal,
+            )
           : Promise.resolve(),
       ]);
+      throwIfAborted(signal);
+      options?.onStage?.("finishing");
 
       const fileId = await finalize({
         key: signed.original.key,

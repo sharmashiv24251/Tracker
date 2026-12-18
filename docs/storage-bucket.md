@@ -20,7 +20,7 @@ There are no secrets in this file.
 | Created | 2026-12-18 |
 | Labels | `app=envo-hq-tracker`, `purpose=user-uploads` |
 | Used by | Envo HQ tracker only (its Convex backend and its web pages) |
-| Holds | Every file people upload in the tracker: images, videos, PDFs and any other attachment |
+| Holds | Every file people upload in the tracker: attachments on tasks, comments, references and the whiteboard, plus everything in the shared Drive space |
 | Size limit | None. A bucket grows as files are added; cost is per GB stored |
 | Service account | `envo-hq-files@leadgen-501916.iam.gserviceaccount.com` |
 
@@ -61,12 +61,13 @@ Delete:
 <area>/<yyyy>/<mm>/<uuid>.preview.webp     optional display preview
 ```
 
-`<area>` is one of `tasks`, `comments`, `references`, `whiteboard`, or `unfurl` (thumbnails the backend fetches for pasted links).
+`<area>` is one of `tasks`, `comments`, `references`, `whiteboard`, `drive` (the shared Drive space), or `unfurl` (thumbnails the backend fetches for pasted links).
 
 ### Limits enforced by the app
 
 - Images: 50 MB each. Any other file: 1 GB each. Previews: 5 MB.
-- Task and whiteboard uploads accept images only. Comments and references accept any file type.
+- Drive files: up to 5 GB each, any type (images there are not held to the 50 MB cap).
+- Task and whiteboard uploads accept images only. Comments, references and Drive accept any file type.
 - The signed upload URL is bound to the exact file size and content type.
 - Objects are stored with `Cache-Control: private, max-age=31536000, immutable`, so browsers cache them but Google's edge cache does not, and a deleted file stops being served immediately.
 
@@ -79,6 +80,7 @@ Delete:
 | Resolving a file to URLs, shared delete helper | `convex/fileRefs.ts` |
 | `files` table | `convex/schema.ts` |
 | Browser upload and download hooks | `lib/upload.ts`, `lib/image.ts` |
+| Drive folders and files (the `driveFolders` and `driveFiles` tables) | `convex/drive.ts`, `components/drive/`, `lib/driveUploads.tsx` |
 | One-off migration from Convex storage | `convex/migrations.ts` |
 
 ### Configuration

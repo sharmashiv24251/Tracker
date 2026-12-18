@@ -165,4 +165,26 @@ export default defineSchema({
     strokeWidth: v.optional(v.number()),
     authorId: v.optional(v.id("people")),
   }),
+
+  // Drive: a shared folder tree. A missing `parentId` is the Drive root. `itemCount` is the
+  // number of direct children (folders + files), kept up to date by convex/drive.ts.
+  driveFolders: defineTable({
+    name: v.string(),
+    parentId: v.optional(v.id("driveFolders")),
+    createdById: v.optional(v.id("people")),
+    itemCount: v.number(),
+  })
+    .index("by_parentId_and_name", ["parentId", "name"])
+    .searchIndex("search_name", { searchField: "name" }),
+
+  // A file in the Drive (missing `folderId` = root). The bytes are a `files` row in area "drive".
+  driveFiles: defineTable({
+    name: v.string(),
+    folderId: v.optional(v.id("driveFolders")),
+    fileId: v.id("files"),
+    createdById: v.optional(v.id("people")),
+  })
+    .index("by_folderId", ["folderId"])
+    .index("by_fileId", ["fileId"])
+    .searchIndex("search_name", { searchField: "name" }),
 });

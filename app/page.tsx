@@ -8,12 +8,18 @@ import { Portal } from "@/components/Portal";
 import { CodingSpace } from "@/components/coding/CodingSpace";
 import { ContentSpace } from "@/components/content/ContentSpace";
 import { WhiteboardSpace } from "@/components/whiteboard/WhiteboardSpace";
+import { DriveSpace } from "@/components/drive/DriveSpace";
+import { UploadPanel } from "@/components/drive/UploadPanel";
+import { DriveUploadProvider } from "@/lib/driveUploads";
 
 export default function Home() {
   return (
     <IdentityProvider>
       <NavProvider>
-        <Gate />
+        {/* Above every space so Drive uploads keep going while the user moves around. */}
+        <DriveUploadProvider>
+          <Gate />
+        </DriveUploadProvider>
       </NavProvider>
     </IdentityProvider>
   );
@@ -26,7 +32,12 @@ function Gate() {
   // returning users never see a flash of the "Who are you?" gate.
   if (!ready) return <div className="min-h-dvh flex-1" aria-busy="true" />;
   if (!me) return <WhoAreYou />;
-  return <App />;
+  return (
+    <>
+      <App />
+      <UploadPanel />
+    </>
+  );
 }
 
 function App() {
@@ -50,6 +61,7 @@ function App() {
         {space === "coding" && <CodingSpace />}
         {space === "content" && <ContentSpace />}
         {space === "whiteboard" && <WhiteboardSpace />}
+        {space === "drive" && <DriveSpace />}
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import { Id } from "@/convex/_generated/dataModel";
  * the welcome portal (`space: null`).
  */
 
-export type Space = "coding" | "content" | "whiteboard";
+export type Space = "coding" | "content" | "whiteboard" | "drive";
 export type ContentTab = "references" | "todo";
 
 type NavState = {
@@ -16,6 +16,8 @@ type NavState = {
   contentTab: ContentTab;
   referenceId: Id<"references"> | null;
   taskId: Id<"tasks"> | null;
+  /** Open Drive folder (null = Drive root). Kept when switching spaces. */
+  driveFolderId: Id<"driveFolders"> | null;
 };
 
 export type NavTarget = Partial<NavState>;
@@ -27,6 +29,7 @@ const INITIAL: NavState = {
   contentTab: "references",
   referenceId: null,
   taskId: null,
+  driveFolderId: null,
 };
 
 const NavContext = createContext<NavValue | null>(null);
@@ -43,6 +46,7 @@ export function NavProvider({ children }: { children: ReactNode }) {
       if (to.contentTab !== undefined) next.contentTab = to.contentTab;
       if (to.referenceId !== undefined) next.referenceId = to.referenceId;
       if (to.taskId !== undefined) next.taskId = to.taskId;
+      if (to.driveFolderId !== undefined) next.driveFolderId = to.driveFolderId;
       // Switching space or content tab clears the open reference / task unless passed in the
       // same call, so a stale one doesn't pop open again when the user comes back.
       if (

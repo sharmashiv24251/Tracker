@@ -30,6 +30,7 @@ const uploadArea = v.union(
   v.literal("comments"),
   v.literal("references"),
   v.literal("whiteboard"),
+  v.literal("drive"),
 );
 
 const signedPut = v.object({

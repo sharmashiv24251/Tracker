@@ -10,6 +10,7 @@
 
 import type * as campaigns from "../campaigns.js";
 import type * as comments from "../comments.js";
+import type * as drive from "../drive.js";
 import type * as fileRefs from "../fileRefs.js";
 import type * as files from "../files.js";
 import type * as gcs from "../gcs.js";
@@ -34,6 +35,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   campaigns: typeof campaigns;
   comments: typeof comments;
+  drive: typeof drive;
   fileRefs: typeof fileRefs;
   files: typeof files;
   gcs: typeof gcs;

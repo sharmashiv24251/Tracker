@@ -2,7 +2,7 @@
 // No Convex functions are registered here. Signing uses Web Crypto (RSASSA-PKCS1-v1_5 /
 // SHA-256), which the default Convex runtime provides, so no "use node" is needed.
 
-export const UPLOAD_AREAS = ["tasks", "comments", "references", "whiteboard"] as const;
+export const UPLOAD_AREAS = ["tasks", "comments", "references", "whiteboard", "drive"] as const;
 export const FILE_AREAS = [...UPLOAD_AREAS, "unfurl"] as const;
 export type UploadArea = (typeof UPLOAD_AREAS)[number];
 export type FileArea = (typeof FILE_AREAS)[number];
@@ -11,6 +11,8 @@ export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 /** Videos and other (non-image) files. */
 export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
 export const MAX_PREVIEW_BYTES = 5 * 1024 * 1024;
+/** Drive takes any file up to 5 GB, images included (no 50 MB image cap there). */
+export const MAX_DRIVE_FILE_BYTES = 5 * 1024 * 1024 * 1024;
 
 /**
  * Objects never change once written (every upload gets a fresh key), so browsers may keep
@@ -80,7 +82,7 @@ export function normalizeContentType(contentType: string): string {
 
 /** Areas that accept any file type; the others take images only. */
 export function acceptsAnyFile(area: FileArea): boolean {
-  return area === "comments" || area === "references";
+  return area === "comments" || area === "references" || area === "drive";
 }
 
 /**
@@ -95,6 +97,10 @@ export function checkUpload(area: FileArea, contentType: string, size: number): 
     throw new Error("Only images can be uploaded here");
   }
   if (!Number.isInteger(size) || size <= 0) throw new Error("The file is empty");
+  if (area === "drive") {
+    if (size > MAX_DRIVE_FILE_BYTES) throw new Error("Too large: Drive files are capped at 5 GB");
+    return type;
+  }
   if (type.startsWith("image/") && size > MAX_IMAGE_BYTES) {
     throw new Error("Too large: images are capped at 50 MB");
   }
