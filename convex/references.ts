@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import { QueryCtx, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { referenceKind } from "./schema";
+import { fileRef, referenceKind } from "./schema";
+import { ResolvedFile, classifyFileRef, deleteFiles, resolveFile } from "./fileRefs";
 import { parseLink } from "../lib/links";
 import {
   PersonSummary,
@@ -17,7 +18,10 @@ const MAX_TITLE = 300;
 const MAX_NOTE = 5000;
 
 type ReferenceView = Doc<"references"> & {
+  /** Original upload URL (kept for the previous frontend; same as `media.url`). */
   mediaUrl: string | null;
+  /** Uploaded image / video: original `url`, display `previewUrl`, name, size… */
+  media: ResolvedFile | null;
   thumbUrl: string | null;
   addedBy: PersonSummary | null;
   campaign: Doc<"campaigns"> | null;
@@ -32,9 +36,9 @@ async function enrich(
   const people = new Map<Id<"people">, PersonSummary | null>();
   const out: ReferenceView[] = [];
   for (const ref of refs) {
-    const mediaUrl = ref.storageId ? await ctx.storage.getUrl(ref.storageId) : null;
+    const media = ref.storageId ? await resolveFile(ctx, ref.storageId) : null;
     const storedThumb = ref.thumbnailStorageId
-      ? await ctx.storage.getUrl(ref.thumbnailStorageId)
+      ? (await resolveFile(ctx, ref.thumbnailStorageId)).previewUrl
       : null;
     let addedBy: PersonSummary | null = null;
     if (ref.addedById) {
@@ -46,7 +50,8 @@ async function enrich(
     const { campaign, campaignProject } = await resolveCampaign(ref);
     out.push({
       ...ref,
-      mediaUrl,
+      mediaUrl: media?.url ?? null,
+      media,
       thumbUrl: storedThumb ?? ref.thumbnailUrl ?? null,
       addedBy,
       campaign,
@@ -84,7 +89,7 @@ export const create = mutation({
   args: {
     kind: referenceKind,
     url: v.optional(v.string()),
-    storageId: v.optional(v.id("_storage")),
+    storageId: v.optional(fileRef),
     mimeType: v.optional(v.string()),
     title: v.optional(v.string()),
     note: v.optional(v.string()),
@@ -125,7 +130,13 @@ export const create = mutation({
     }
 
     if (!args.storageId) throw new Error("A file is required");
-    const file = await ctx.db.system.get("_storage", args.storageId);
+    const c = classifyFileRef(ctx, args.storageId);
+    const file =
+      c.kind === "file"
+        ? await ctx.db.get("files", c.id)
+        : c.kind === "legacy"
+          ? await ctx.db.system.get("_storage", c.id)
+          : null;
     if (!file) throw new Error("Uploaded file not found");
     return await ctx.db.insert("references", {
       ...common,
@@ -174,8 +185,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const ref = await ctx.db.get("references", args.id);
     if (!ref) return null;
-    if (ref.storageId) await ctx.storage.delete(ref.storageId);
-    if (ref.thumbnailStorageId) await ctx.storage.delete(ref.thumbnailStorageId);
+    await deleteFiles(ctx, [ref.storageId, ref.thumbnailStorageId]);
     await deleteCommentsFor(ctx, { referenceId: args.id });
     await ctx.db.delete("references", args.id);
     return null;

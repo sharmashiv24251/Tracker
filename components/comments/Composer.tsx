@@ -13,9 +13,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, AtSign, ImagePlus, Loader2, X } from "lucide-react";
+import { ArrowUp, AtSign, Loader2, Paperclip, X } from "lucide-react";
 import { Doc, Id } from "@/convex/_generated/dataModel";
-import { useUploadImage } from "@/lib/useUploadImage";
+import { fileKind, formatBytes, useUpload, validateUpload } from "@/lib/upload";
+import { FileTypeIcon } from "./CommentImages";
 import { firstName } from "@/lib/identity";
 import { mentionHandle } from "@/lib/mentions";
 import { Avatar } from "@/components/ui/Avatar";
@@ -34,9 +35,12 @@ export const MAX_ATTACHMENTS = 8;
 
 type LocalImage = { key: string; file: File; url: string };
 
-/** Image files from a FileList / DataTransfer, ignoring everything else. */
+/** What the optimistic comment shows for an attachment until the server copy arrives. */
+export type LocalAttachment = { url: string; contentType: string; name: string; size: number };
+
+/** Files from a FileList / DataTransfer (any type). */
 function imageFiles(list: FileList | File[] | null | undefined): File[] {
-  return Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
+  return Array.from(list ?? []);
 }
 
 function hasFiles(e: DragEvent): boolean {
@@ -98,22 +102,23 @@ export function Composer({
   people: Doc<"people">[];
   /**
    * Resolves when the server accepted the comment; rejects on failure. `previews` maps each
-   * uploaded storage id to a local object URL, for the optimistic comment.
+   * uploaded file id to a local object URL and its details, for the optimistic comment.
    */
   onSend: (
     body: string,
-    attachmentIds: Id<"_storage">[],
-    previews: Map<Id<"_storage">, string>,
+    attachmentIds: Id<"files">[],
+    previews: Map<Id<"files">, LocalAttachment>,
   ) => Promise<unknown>;
 }) {
   const [value, setValue] = useState("");
   const [images, setImages] = useState<LocalImage[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Object URLs this composer still owns; revoked on removal, after sending, or on unmount.
   const ownedUrls = useRef(new Set<string>());
-  const uploadImage = useUploadImage({ maxDimension: 2048 });
+  const upload = useUpload("comments");
   const [mention, setMention] = useState<MentionState | null>(null);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -235,9 +240,16 @@ export function Composer({
 
   function addImages(files: File[]) {
     if (files.length === 0) return;
+    const problems = files.map((f) => validateUpload(f, "comments"));
+    const firstProblem = problems.find(Boolean) ?? null;
+    files = files.filter((_, i) => !problems[i]);
+    if (files.length === 0) {
+      setError(firstProblem);
+      return;
+    }
     const room = MAX_ATTACHMENTS - images.length;
     if (room <= 0) {
-      setError(`Up to ${MAX_ATTACHMENTS} images per comment.`);
+      setError(`Up to ${MAX_ATTACHMENTS} attachments per comment.`);
       return;
     }
     const accepted = files.slice(0, room).map((file) => {
@@ -247,7 +259,7 @@ export function Composer({
     });
     setImages((prev) => [...prev, ...accepted]);
     setError(
-      files.length > room ? `Up to ${MAX_ATTACHMENTS} images per comment.` : null,
+      files.length > room ? `Up to ${MAX_ATTACHMENTS} attachments per comment.` : firstProblem,
     );
   }
 
@@ -298,19 +310,41 @@ export function Composer({
     setDismissedStart(null);
     setError(null);
 
-    let attachmentIds: Id<"_storage">[] = [];
-    const previews = new Map<Id<"_storage">, string>();
+    let attachmentIds: Id<"files">[] = [];
+    const previews = new Map<Id<"files">, LocalAttachment>();
     if (sending.length > 0) {
       setUploading(true);
+      setProgress(0);
+      const total = sending.reduce((n, img) => n + img.file.size, 0) || 1;
+      const sent = sending.map(() => 0);
       try {
-        attachmentIds = await Promise.all(sending.map((img) => uploadImage(img.file)));
-      } catch {
+        const uploaded = await Promise.all(
+          sending.map((img, i) =>
+            upload(img.file, (fraction) => {
+              sent[i] = fraction * img.file.size;
+              setProgress(sent.reduce((a, b) => a + b, 0) / total);
+            }),
+          ),
+        );
+        attachmentIds = uploaded.map((u) => u.fileId);
+        uploaded.forEach((u, i) =>
+          previews.set(u.fileId, {
+            url: sending[i].url,
+            contentType: u.contentType,
+            name: sending[i].file.name,
+            size: sending[i].file.size,
+          }),
+        );
+      } catch (err) {
         setUploading(false);
-        setError("Couldn't upload the images. Try again.");
+        setError(
+          err instanceof Error && err.message
+            ? `Couldn't upload: ${cleanError(err.message)}`
+            : "Couldn't upload the attachments. Try again.",
+        );
         return;
       }
       setUploading(false);
-      attachmentIds.forEach((id, i) => previews.set(id, sending[i].url));
     }
 
     setValue("");
@@ -393,10 +427,24 @@ export function Composer({
               {images.map((img) => (
                 <div
                   key={img.key}
-                  className="group/chip relative size-14 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-hover"
+                  className={`group/chip relative h-14 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-hover ${
+                    fileKind(img.file.type) === "image" ? "w-14" : "w-[168px] max-w-full"
+                  }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.url} alt={img.file.name} className="size-full object-cover" />
+                  {fileKind(img.file.type) === "image" ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={img.url} alt={img.file.name} className="size-full object-cover" />
+                  ) : (
+                    <div className="flex size-full items-center gap-2 px-2.5" title={img.file.name}>
+                      <FileTypeIcon contentType={img.file.type} size={18} />
+                      <div className="min-w-0 pr-4">
+                        <div className="truncate text-[12px] font-medium text-foreground">
+                          {img.file.name || "File"}
+                        </div>
+                        <div className="text-[11px] text-muted">{formatBytes(img.file.size)}</div>
+                      </div>
+                    </div>
+                  )}
                   {!uploading && (
                     <button
                       type="button"
@@ -426,7 +474,7 @@ export function Composer({
               onClick={syncFromElement}
               onFocus={syncFromElement}
               onBlur={() => setMention(null)}
-              placeholder={dragging ? "Drop images to attach" : "Comment, @mention someone…"}
+              placeholder={dragging ? "Drop files to attach" : "Comment, @mention someone…"}
               aria-label="Write a comment"
               role="combobox"
               aria-autocomplete="list"
@@ -440,7 +488,6 @@ export function Composer({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
                 multiple
                 hidden
                 onChange={(e) => {
@@ -454,11 +501,11 @@ export function Composer({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading || images.length >= MAX_ATTACHMENTS}
-                aria-label="Attach images"
-                title="Attach images"
+                aria-label="Attach files"
+                title="Attach images or files"
                 className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
-                <ImagePlus size={14} />
+                <Paperclip size={14} />
               </button>
               <button
                 type="button"
@@ -492,7 +539,8 @@ export function Composer({
       </div>
       {uploading && (
         <p className="pl-8 text-[12px] text-muted" aria-live="polite">
-          Uploading {images.length === 1 ? "image" : `${images.length} images`}…
+          Uploading {images.length === 1 ? "1 attachment" : `${images.length} attachments`}…{" "}
+          <span className="tabular-nums">{Math.round(progress * 100)}%</span>
         </p>
       )}
       {error && <p className="pl-8 text-[12px] text-danger">{error}</p>}

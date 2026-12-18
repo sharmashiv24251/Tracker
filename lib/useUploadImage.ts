@@ -1,32 +1,18 @@
 "use client";
 
-import { useMutation } from "convex/react";
 import { useCallback } from "react";
-import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { compressImageToWebp, CompressOptions } from "./image";
+import { UploadArea, useUpload } from "./upload";
 
 /**
- * Compresses an image on the client, then uploads it to Convex storage.
- * `options.maxDimension` defaults to 1024 (see `compressImageToWebp`).
+ * Uploads an image at full quality (plus a display preview when it is large) and returns its
+ * `files` id. See `useUpload`.
  */
-export function useUploadImage(options: CompressOptions = {}) {
-  const generateUploadUrl = useMutation(api.files.generateUploadUrl);
-  const { maxDimension } = options;
-
+export function useUploadImage({ area }: { area: Exclude<UploadArea, "references"> }) {
+  const upload = useUpload(area);
   return useCallback(
-    async (file: File): Promise<Id<"_storage">> => {
-      const compressed = await compressImageToWebp(file, { maxDimension });
-      const uploadUrl = await generateUploadUrl();
-      const res = await fetch(uploadUrl, {
-        method: "POST",
-        headers: { "Content-Type": "image/webp" },
-        body: compressed,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-      return storageId;
-    },
-    [generateUploadUrl, maxDimension],
+    async (file: File, onProgress?: (fraction: number) => void): Promise<Id<"files">> =>
+      (await upload(file, onProgress)).fileId,
+    [upload],
   );
 }

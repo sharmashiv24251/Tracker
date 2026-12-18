@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { QueryCtx, mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
-import { spaceValidator, taskStatus } from "./schema";
+import { fileRef, spaceValidator, taskStatus } from "./schema";
+import { FileRef, assertFilesExist, deleteFiles, resolveFile, resolveFiles } from "./fileRefs";
 import { campaignResolver, deleteCommentsFor, resolvePeople, resolvePlacement } from "./helpers";
 
 type Space = "coding" | "content";
@@ -51,8 +52,9 @@ export const list = query({
         .query("subtasks")
         .withIndex("by_task", (q) => q.eq("taskId", task._id))
         .take(200);
+      // Cards show the small display copy of the first photo.
       const coverUrl = task.attachmentIds?.[0]
-        ? await ctx.storage.getUrl(task.attachmentIds[0])
+        ? (await resolveFile(ctx, task.attachmentIds[0])).previewUrl
         : null;
       const { campaign, campaignProject } = await resolveCampaign(task);
       result.push({
@@ -95,14 +97,7 @@ export const get = query({
       ...s,
       assignee: s.assigneeId ? (people.get(s.assigneeId) ?? null) : null,
     }));
-    const attachments = task.attachmentIds
-      ? await Promise.all(
-          task.attachmentIds.map(async (id) => ({
-            id,
-            url: await ctx.storage.getUrl(id),
-          })),
-        )
-      : [];
+    const attachments = await resolveFiles(ctx, task.attachmentIds);
     const { campaign, campaignProject } = await campaignResolver(ctx)(task);
     return { ...task, project, assignee, subtasks, attachments, campaign, campaignProject };
   },
@@ -115,7 +110,7 @@ export const create = mutation({
     status: taskStatus,
     projectId: v.optional(v.id("projects")),
     assigneeId: v.optional(v.id("people")),
-    attachmentIds: v.optional(v.array(v.id("_storage"))),
+    attachmentIds: v.optional(v.array(fileRef)),
     space: v.optional(spaceValidator),
     campaignId: v.optional(v.id("campaigns")),
     campaignProjectId: v.optional(v.id("campaignProjects")),
@@ -128,6 +123,7 @@ export const create = mutation({
       throw new Error("A task needs a title or a photo");
     }
     const space: Space = args.space ?? "coding";
+    await assertFilesExist(ctx, args.attachmentIds);
 
     if (args.createdById && !(await ctx.db.get("people", args.createdById))) {
       throw new Error("Person not found");
@@ -175,7 +171,7 @@ type TaskPatch = Partial<{
   status: Doc<"tasks">["status"];
   projectId: Id<"projects">;
   assigneeId: Id<"people"> | undefined;
-  attachmentIds: Id<"_storage">[];
+  attachmentIds: FileRef[];
   campaignId: Id<"campaigns"> | undefined;
   campaignProjectId: Id<"campaignProjects"> | undefined;
 }>;
@@ -188,7 +184,7 @@ export const update = mutation({
     status: v.optional(taskStatus),
     projectId: v.optional(v.id("projects")),
     assigneeId: v.optional(v.union(v.id("people"), v.null())),
-    attachmentIds: v.optional(v.array(v.id("_storage"))),
+    attachmentIds: v.optional(v.array(fileRef)),
     campaignId: v.optional(v.union(v.id("campaigns"), v.null())),
     campaignProjectId: v.optional(v.union(v.id("campaignProjects"), v.null())),
   },
@@ -237,11 +233,17 @@ export const update = mutation({
       patch.campaignProjectId = placement.campaignProjectId;
     }
     if (args.attachmentIds !== undefined) {
+      const previous = new Set<string>(existing.attachmentIds ?? []);
+      await assertFilesExist(
+        ctx,
+        args.attachmentIds.filter((id) => !previous.has(id)),
+      );
       patch.attachmentIds = args.attachmentIds;
-      const kept = new Set(args.attachmentIds);
-      for (const id of existing.attachmentIds ?? []) {
-        if (!kept.has(id)) await ctx.storage.delete(id);
-      }
+      const kept = new Set<string>(args.attachmentIds);
+      await deleteFiles(
+        ctx,
+        (existing.attachmentIds ?? []).filter((id) => !kept.has(id)),
+      );
     }
 
     await ctx.db.patch("tasks", args.id, patch);
@@ -261,11 +263,7 @@ export const remove = mutation({
     for (const subtask of subtasks) {
       await ctx.db.delete("subtasks", subtask._id);
     }
-    if (task.attachmentIds) {
-      for (const id of task.attachmentIds) {
-        await ctx.storage.delete(id);
-      }
-    }
+    await deleteFiles(ctx, task.attachmentIds ?? []);
     await deleteCommentsFor(ctx, { taskId: args.id });
     await ctx.db.delete("tasks", args.id);
     return null;

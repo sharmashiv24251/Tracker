@@ -11,12 +11,11 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { useMutation } from "convex/react";
 import { ImagePlus, Loader2 } from "lucide-react";
-import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { useIdentity } from "@/lib/identity";
-import { compressImage } from "@/lib/image";
+import { prepareImage } from "@/lib/image";
+import { useUpload } from "@/lib/upload";
 import {
   BOARD_HEIGHT,
   BOARD_WIDTH,
@@ -144,7 +143,7 @@ export function WhiteboardSpace() {
 
   const board = useBoardSync({ authorName: me?.name ?? null, onError });
   const { create: createItem, update: updateItem, remove: removeItem } = board;
-  const generateUploadUrl = useMutation(api.files.generateUploadUrl);
+  const upload = useUpload("whiteboard");
 
   // --- local state -----------------------------------------------------------------------
   const [tool, setTool] = useState<Tool>("select");
@@ -393,7 +392,10 @@ export function WhiteboardSpace() {
       );
       setUploads((u) => [...u, { key, ...ph, w: IMAGE_WIDTH, h: 240 }]);
       try {
-        const { blob, width, height } = await compressImage(file, { maxDimension: 1600 });
+        // Measure first so the placeholder takes the image's shape while the original uploads.
+        const measured = await prepareImage(file);
+        const width = measured.width ?? IMAGE_WIDTH;
+        const height = measured.height ?? 240;
         let w = Math.min(IMAGE_WIDTH, width);
         let h = (w * height) / width;
         if (h > IMAGE_MAX_HEIGHT) {
@@ -405,16 +407,10 @@ export function WhiteboardSpace() {
         const pos = clampRectToBoard(Math.round(centre.x - w / 2), Math.round(centre.y - h / 2), w, h);
         setUploads((u) => u.map((x) => (x.key === key ? { key, ...pos, w, h } : x)));
 
-        const uploadUrl = await generateUploadUrl();
-        const res = await fetch(uploadUrl, {
-          method: "POST",
-          headers: { "Content-Type": "image/webp" },
-          body: blob,
-        });
-        if (!res.ok) throw new Error("Upload failed");
-        const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+        const uploaded = await upload(file, undefined, measured);
+        const storageId = uploaded.fileId;
 
-        const preview = URL.createObjectURL(blob);
+        const preview = URL.createObjectURL(uploaded.preview ?? file);
         window.setTimeout(() => URL.revokeObjectURL(preview), 5 * 60_000);
         const ckey = createItem(
           {
@@ -439,7 +435,7 @@ export function WhiteboardSpace() {
         setUploads((u) => u.filter((x) => x.key !== key));
       }
     },
-    [createItem, generateUploadUrl, showToast],
+    [createItem, upload, showToast],
   );
 
   const addImages = useCallback(

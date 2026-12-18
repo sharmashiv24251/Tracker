@@ -100,6 +100,12 @@ export function describeReference(ref: ReferenceItem): ReferenceDisplay {
     if (parsed) title = readablePath(parsed) ?? parsed.host;
     else if (ref.kind === "video") title = "Video";
     else if (ref.kind === "image") title = "Image";
+    else if (ref.kind === "file") {
+      // An uploaded file reads best under its own name.
+      const name = ref.media?.name?.trim();
+      title = name || "File";
+      titleIsFallback = !name;
+    }
     else title = ref.url ?? "Reference";
   }
   const byline =

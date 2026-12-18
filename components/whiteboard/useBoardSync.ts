@@ -17,7 +17,7 @@ type CreateArgs = {
   text?: string;
   color?: string;
   fontSize?: number;
-  storageId?: Id<"_storage">;
+  storageId?: Id<"files">;
   points?: number[];
   strokeWidth?: number;
   authorId?: Id<"people">;
@@ -87,6 +87,7 @@ export function useBoardSync(options: {
           _id: o.tempId as ItemId,
           _creationTime: o.createdAt,
           url: o.url,
+          previewUrl: o.url,
           authorName: o.authorName,
         };
         store.setQuery(api.whiteboard.list, {}, [...list, item]);

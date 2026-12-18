@@ -8,6 +8,7 @@ import { Id } from "@/convex/_generated/dataModel";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { DownloadButton } from "@/components/comments/CommentImages";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { CampaignPicker } from "@/components/content/campaigns/CampaignPicker";
 import { CommentThread } from "@/components/comments/CommentThread";
@@ -124,7 +125,9 @@ function DetailHeader({
       ? PROVIDER_LABEL[display.provider]
       : item.kind === "video"
         ? "Uploaded video"
-        : "Uploaded image";
+        : item.kind === "file"
+          ? "Uploaded file"
+          : "Uploaded image";
   return (
     <div className={`shrink-0 items-center gap-1 border-b border-border px-3 py-2 ${className}`}>
       <div className="flex min-w-0 flex-1 items-center gap-2 px-1 text-[12px] font-medium text-muted-strong">
@@ -141,6 +144,15 @@ function DetailHeader({
           <ExternalLink size={13} />
           Open original
         </a>
+      )}
+      {item.media?.url && !item.url && (
+        <DownloadButton
+          fileId={item.media.id}
+          url={item.media.url}
+          label="Download"
+          showLabel
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-muted-strong transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+        />
       )}
       {item.mediaUrl && !item.url && (
         <a
@@ -355,7 +367,7 @@ export function ReferenceDetail({
         description="It will be removed for everyone, together with its comments. This can't be undone."
       />
       <ImageLightbox
-        images={lightboxUrl ? [{ id: item._id, url: lightboxUrl }] : []}
+        images={lightboxUrl ? [{ id: item._id, url: lightboxUrl, fileId: item.media?.id }] : []}
         index={lightboxUrl ? 0 : null}
         onIndexChange={() => {}}
         onClose={() => setLightboxUrl(null)}

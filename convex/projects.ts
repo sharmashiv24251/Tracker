@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { deleteCommentsFor } from "./helpers";
+import { deleteFiles } from "./fileRefs";
 
 export const PROJECT_PALETTE = [
   "#5c6ce0",
@@ -56,11 +57,7 @@ export const remove = mutation({
       for (const subtask of subtasks) {
         await ctx.db.delete("subtasks", subtask._id);
       }
-      if (task.attachmentIds) {
-        for (const storageId of task.attachmentIds) {
-          await ctx.storage.delete(storageId);
-        }
-      }
+      await deleteFiles(ctx, task.attachmentIds ?? []);
       await deleteCommentsFor(ctx, { taskId: task._id });
       await ctx.db.delete("tasks", task._id);
     }

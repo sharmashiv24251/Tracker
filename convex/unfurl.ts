@@ -4,6 +4,8 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { ParsedLink, parseLink } from "../lib/links";
+import { deleteFiles } from "./fileRefs";
+import { deleteObject, newObjectKey, normalizeMediaType, parseObjectKey, putObject } from "./gcs";
 
 const PAGE_TIMEOUT_MS = 8000;
 const OEMBED_TIMEOUT_MS = 6000;
@@ -44,15 +46,24 @@ export const apply = internalMutation({
     siteName: v.optional(v.string()),
     authorName: v.optional(v.string()),
     thumbnailUrl: v.optional(v.string()),
-    thumbnailStorageId: v.optional(v.id("_storage")),
+    // A thumbnail the action already stored in the bucket (area "unfurl").
+    thumbnail: v.optional(
+      v.object({ key: v.string(), contentType: v.string(), size: v.number() }),
+    ),
   },
   handler: async (ctx, args) => {
-    const ref = await ctx.db.get("references", args.id);
-    if (!ref) {
-      // Reference was deleted while we were fetching: drop the orphaned thumbnail.
-      if (args.thumbnailStorageId) await ctx.storage.delete(args.thumbnailStorageId);
-      return null;
+    const thumb = args.thumbnail;
+    if (thumb && parseObjectKey(thumb.key)?.area !== "unfurl") {
+      throw new Error("Invalid thumbnail key");
     }
+    const ref = await ctx.db.get("references", args.id);
+    if (!ref || !args.ok) {
+      // Reference deleted while we were fetching, or nothing usable: drop the thumbnail.
+      if (thumb) {
+        await ctx.scheduler.runAfter(0, internal.files.deleteObjects, { keys: [thumb.key] });
+      }
+    }
+    if (!ref) return null;
     if (!args.ok) {
       await ctx.db.patch("references", args.id, { unfurlStatus: "failed" });
       return null;
@@ -64,7 +75,7 @@ export const apply = internalMutation({
       siteName: string;
       authorName: string;
       thumbnailUrl: string;
-      thumbnailStorageId: Id<"_storage">;
+      thumbnailStorageId: Id<"files">;
     }> = { unfurlStatus: "done" };
     // Never overwrite a title the user typed.
     if (!ref.title && args.title) patch.title = args.title;
@@ -72,11 +83,13 @@ export const apply = internalMutation({
     if (args.siteName) patch.siteName = args.siteName;
     if (args.authorName) patch.authorName = args.authorName;
     if (args.thumbnailUrl) patch.thumbnailUrl = args.thumbnailUrl;
-    if (args.thumbnailStorageId) {
-      if (ref.thumbnailStorageId && ref.thumbnailStorageId !== args.thumbnailStorageId) {
-        await ctx.storage.delete(ref.thumbnailStorageId);
-      }
-      patch.thumbnailStorageId = args.thumbnailStorageId;
+    if (thumb) {
+      await deleteFiles(ctx, [ref.thumbnailStorageId]);
+      patch.thumbnailStorageId = await ctx.db.insert("files", {
+        key: thumb.key,
+        contentType: thumb.contentType,
+        size: thumb.size,
+      });
     }
     await ctx.db.patch("references", args.id, patch);
     return null;
@@ -520,6 +533,21 @@ async function downloadImage(url: string, referer: string): Promise<Blob | null>
   );
 }
 
+/** Copies a link thumbnail into the bucket; on failure the remote `thumbnailUrl` is used. */
+async function storeThumbnail(
+  blob: Blob,
+): Promise<{ key: string; contentType: string; size: number } | undefined> {
+  const contentType = normalizeMediaType(blob.type) ?? "image/jpeg";
+  const key = newObjectKey("unfurl", contentType);
+  try {
+    await putObject(key, blob, contentType);
+    return { key, contentType, size: blob.size };
+  } catch (err) {
+    console.warn("storing link thumbnail failed", err);
+    return undefined;
+  }
+}
+
 // ---------------------------------------------------------------- action
 
 export const run = internalAction({
@@ -527,7 +555,7 @@ export const run = internalAction({
   handler: async (ctx, args) => {
     let ok = false;
     let meta: Meta = {};
-    let thumbnailStorageId: Id<"_storage"> | undefined;
+    let thumbnail: { key: string; contentType: string; size: number } | undefined;
     let url: string | null = null;
     try {
       const ref = await ctx.runQuery(internal.unfurl.getForUnfurl, { id: args.id });
@@ -538,7 +566,7 @@ export const run = internalAction({
         meta = await collectMeta(link);
         if (meta.thumbnailUrl) {
           const blob = await downloadImage(meta.thumbnailUrl, link.url);
-          if (blob) thumbnailStorageId = await ctx.storage.store(blob);
+          if (blob) thumbnail = await storeThumbnail(blob);
         }
         ok = hasAnything(meta);
       }
@@ -558,18 +586,17 @@ export const run = internalAction({
         siteName: meta.siteName,
         authorName: meta.authorName,
         thumbnailUrl: meta.thumbnailUrl,
-        thumbnailStorageId: ok ? thumbnailStorageId : undefined,
+        thumbnail,
       });
     } catch (err) {
       console.warn("unfurl apply failed", url, err);
-      ok = false;
       await ctx.runMutation(internal.unfurl.apply, { id: args.id, ok: false });
-    }
-    if (!ok && thumbnailStorageId) {
-      try {
-        await ctx.storage.delete(thumbnailStorageId);
-      } catch {
-        // ignore
+      if (thumbnail) {
+        try {
+          await deleteObject(thumbnail.key);
+        } catch {
+          // ignore
+        }
       }
     }
     return null;

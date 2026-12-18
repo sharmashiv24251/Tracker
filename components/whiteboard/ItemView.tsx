@@ -272,10 +272,10 @@ function ImageItem({ item }: { item: BoardItem }) {
         boxShadow: "0 1px 2px rgba(15, 15, 20, 0.1), 0 8px 20px -10px rgba(15, 15, 20, 0.35)",
       }}
     >
-      {item.url ? (
+      {item.previewUrl || item.url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={item.url}
+          src={item.previewUrl ?? item.url ?? undefined}
           alt=""
           draggable={false}
           className="pointer-events-none block h-full w-full object-cover select-none"

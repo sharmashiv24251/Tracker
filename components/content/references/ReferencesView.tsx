@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { Bookmark, ImagePlus, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -17,26 +17,40 @@ import { useNow } from "./time";
 
 // ---------------------------------------------------------------- masonry columns
 
-const COLUMN_QUERIES: [string, number][] = [
-  ["(min-width: 1536px)", 4],
-  ["(min-width: 1024px)", 3],
-  ["(min-width: 640px)", 2],
-];
+const GRID_GAP = 12;
 
-function columnCount(): number {
-  for (const [q, n] of COLUMN_QUERIES) if (window.matchMedia(q).matches) return n;
-  return 1;
+/**
+ * Narrowest a column may get: cards shrink as the library grows (≤ 4 → roomy, 5–12 → medium,
+ * more → dense) so many references stay scannable.
+ */
+function minColumnWidth(count: number): number {
+  if (count <= 4) return 300;
+  if (count <= 12) return 250;
+  return 210;
 }
 
-function subscribeColumns(onChange: () => void) {
-  const lists = COLUMN_QUERIES.map(([q]) => window.matchMedia(q));
-  lists.forEach((l) => l.addEventListener("change", onChange));
-  return () => lists.forEach((l) => l.removeEventListener("change", onChange));
+/** How many masonry columns fit the grid's width for this many references. */
+function columnsFor(width: number, count: number): number {
+  if (width <= 0) return 1;
+  let n = Math.max(1, Math.floor((width + GRID_GAP) / (minColumnWidth(count) + GRID_GAP)));
+  // Phones (≥ 360px wide) show two columns once there are a few items.
+  if (count >= 3 && width >= 320) n = Math.max(n, 2);
+  return n;
 }
 
-/** 1 / 2 / 3 / 4 columns by breakpoint. */
-function useColumns(): number {
-  return useSyncExternalStore(subscribeColumns, columnCount, () => 1);
+/** Tracks an element's content width. */
+function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
+  const [width, setWidth] = useState(0);
+  const ref = useCallback((el: T | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      setWidth((prev) => (Math.abs(prev - w) < 1 ? prev : w));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
 }
 
 // ---------------------------------------------------------------- helpers
@@ -73,7 +87,7 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
   const campaigns = useQuery(api.campaigns.list);
   const { referenceId, go } = useNav();
   const now = useNow();
-  const columns = useColumns();
+  const [gridRef, gridWidth] = useWidth<HTMLDivElement>();
 
   const [composer, setComposer] = useState<ComposerState | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -84,6 +98,9 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
     () => (references ?? []).filter((r) => matchesFilter(r, filter)),
     [references, filter],
   );
+
+  const columns = columnsFor(gridWidth, items.length);
+  const dense = items.length > 12;
 
   // Round-robin into columns so the newest items form the top row (left → right) and an
   // added item never reshuffles the whole grid the way CSS `columns` would.
@@ -213,25 +230,33 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
           </Button>
         </div>
 
-        {loading ? (
-          <SkeletonGrid columns={columns} />
-        ) : count === 0 ? (
-          <EmptyState
-            label={filterLabel}
-            hasAny={(references ?? []).length > 0}
-            onAdd={() => openComposer()}
-          />
-        ) : (
-          <div className="flex items-start gap-3">
-            {columnItems.map((col, ci) => (
-              <div key={ci} className="flex min-w-0 flex-1 flex-col gap-3">
-                {col.map((item) => (
-                  <ReferenceCard key={item._id} item={item} now={now} onOpen={openDetail} />
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
+        <div ref={gridRef} className="flex flex-1 flex-col">
+          {loading ? (
+            <SkeletonGrid columns={columnsFor(gridWidth, 4)} />
+          ) : count === 0 ? (
+            <EmptyState
+              label={filterLabel}
+              hasAny={(references ?? []).length > 0}
+              onAdd={() => openComposer()}
+            />
+          ) : (
+            <div className="flex items-start" style={{ gap: GRID_GAP }}>
+              {columnItems.map((col, ci) => (
+                <div key={ci} className="flex min-w-0 flex-1 flex-col" style={{ gap: GRID_GAP }}>
+                  {col.map((item) => (
+                    <ReferenceCard
+                      key={item._id}
+                      item={item}
+                      now={now}
+                      onOpen={openDetail}
+                      dense={dense}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {dragging && (
@@ -239,7 +264,7 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
           <div className="flex flex-col items-center gap-2 text-center">
             <ImagePlus size={28} className="text-accent" />
             <div className="text-[14px] font-semibold text-foreground">Drop to add a reference</div>
-            <div className="text-[12px] text-muted-strong">Images, videos or links</div>
+            <div className="text-[12px] text-muted-strong">Images, videos, files or links</div>
           </div>
         </div>
       )}
@@ -331,8 +356,8 @@ function EmptyState({
         <div className="space-y-1.5">
           <div className="font-heading text-[16px] font-semibold text-foreground">{heading}</div>
           <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-muted">
-            Paste a link anywhere on this page, or drop images and videos here. Great posts, reels,
-            threads and videos — keep them all in one place.
+            Paste a link anywhere on this page, or drop images, videos and files here. Great posts,
+            reels, threads and videos — keep them all in one place.
           </p>
         </div>
         <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-foreground shadow-sm shadow-accent/20 transition-colors group-hover:bg-accent-hover">

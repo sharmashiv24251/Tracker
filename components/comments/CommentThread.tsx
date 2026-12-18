@@ -10,7 +10,8 @@ import { firstName, useIdentity } from "@/lib/identity";
 import { extractMentionIds } from "@/lib/mentions";
 import { Avatar } from "@/components/ui/Avatar";
 import { CommentImages } from "./CommentImages";
-import { Composer } from "./Composer";
+import { Composer, LocalAttachment } from "./Composer";
+import type { FileRef } from "@/lib/upload";
 import { RichText } from "./RichText";
 import { fullTime, relativeTime, useNow } from "./time";
 
@@ -40,10 +41,10 @@ function optimisticComment(
     taskId?: Id<"tasks">;
     authorId: Id<"people">;
     body: string;
-    attachmentIds?: Id<"_storage">[];
+    attachmentIds?: FileRef[];
   },
   people: Doc<"people">[],
-  previews: Map<Id<"_storage">, string>,
+  previews: ReadonlyMap<string, LocalAttachment>,
 ): Comment {
   const author = people.find((p) => p._id === args.authorId);
   const now = Date.now();
@@ -57,7 +58,19 @@ function optimisticComment(
     mentionIds: extractMentionIds(args.body, people),
     author: author ? { _id: author._id, name: author.name } : null,
     attachmentIds: args.attachmentIds,
-    attachments: (args.attachmentIds ?? []).map((id) => ({ id, url: previews.get(id) ?? null })),
+    attachments: (args.attachmentIds ?? []).map((id) => {
+      const local = previews.get(id);
+      return {
+        id,
+        url: local?.url ?? null,
+        previewUrl: local?.url ?? null,
+        contentType: local?.contentType ?? null,
+        size: local?.size ?? null,
+        name: local?.name ?? null,
+        width: null,
+        height: null,
+      };
+    }),
   };
 }
 
@@ -83,7 +96,7 @@ export function CommentThread({
   // Built per send so the optimistic comment can show the composer's local image previews.
   const addComment = (
     args: FunctionArgs<typeof api.comments.add>,
-    previews: Map<Id<"_storage">, string>,
+    previews: ReadonlyMap<string, LocalAttachment>,
   ) =>
     addMutation.withOptimisticUpdate((store, a) => {
       const key = listArgsFor(a);

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Film, ImageIcon, Play } from "lucide-react";
+import { ExternalLink, File as FileGlyph, Film, ImageIcon, Play } from "lucide-react";
+import { DownloadButton, FileTypeIcon } from "@/components/comments/CommentImages";
+import { formatBytes } from "@/lib/upload";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { PROVIDER_LABEL, Provider } from "@/lib/links";
 import { ReferenceDisplay, ReferenceItem, isVideoLink, providerTint } from "./shared";
@@ -20,9 +22,9 @@ export function ProviderBadge({ provider }: { provider: Provider }) {
   );
 }
 
-/** Kind chip for uploaded media (image / video). */
-function UploadBadge({ kind }: { kind: "image" | "video" }) {
-  const Icon = kind === "video" ? Film : ImageIcon;
+/** Kind chip for uploaded media (image / video / file). */
+function UploadBadge({ kind }: { kind: "image" | "video" | "file" }) {
+  const Icon = kind === "video" ? Film : kind === "file" ? FileGlyph : ImageIcon;
   return (
     <span className="pointer-events-none absolute left-2 top-2 inline-flex size-6 items-center justify-center rounded-md bg-surface/90 text-muted-strong shadow-sm ring-1 ring-black/5 backdrop-blur-sm dark:ring-white/10">
       <Icon size={13} />
@@ -82,21 +84,50 @@ export function ProviderPlaceholder({
 
 // ---------------------------------------------------------------- card media
 
-/** Media area at the top of a reference card. Never interactive itself (the card is the button). */
+/** Extension of a filename in caps ("PDF"), or null. */
+function extensionLabel(name: string | null | undefined): string | null {
+  return /\.([a-z0-9]{1,6})$/i.exec(name ?? "")?.[1]?.toUpperCase() ?? null;
+}
+
+/**
+ * Media area at the top of a reference card. Never interactive itself (the card is the button).
+ * The card is a size container: media is capped at 1.2× the card width (`120cqw`) so a tall
+ * image can't dominate the grid; the full image is in the detail view.
+ */
 export function CardMedia({ item, display }: { item: ReferenceItem; display: ReferenceDisplay }) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const pending = item.unfurlStatus === "pending";
+
+  if (item.kind === "file") {
+    const ext = extensionLabel(item.media?.name);
+    return (
+      <div className="relative flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 bg-surface-hover">
+        <FileTypeIcon
+          contentType={item.media?.contentType ?? item.mimeType}
+          name={item.media?.name}
+          size={36}
+          className="text-muted-strong"
+        />
+        <span className="text-[11px] font-semibold tracking-wide text-muted">
+          {[ext, typeof item.media?.size === "number" ? formatBytes(item.media.size) : null]
+            .filter(Boolean)
+            .join(" · ") || "File"}
+        </span>
+        <UploadBadge kind="file" />
+      </div>
+    );
+  }
 
   if (item.kind === "image" && item.mediaUrl) {
     return (
       <div className="relative bg-surface-hover">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={item.mediaUrl}
+          src={item.media?.previewUrl ?? item.mediaUrl}
           alt={display.title}
           loading="lazy"
           draggable={false}
-          className="block max-h-[560px] min-h-16 w-full object-cover"
+          className="block max-h-[120cqw] min-h-16 w-full object-cover object-[center_30%]"
         />
         <UploadBadge kind="image" />
       </div>
@@ -111,7 +142,7 @@ export function CardMedia({ item, display }: { item: ReferenceItem; display: Ref
           preload="metadata"
           muted
           playsInline
-          className="pointer-events-none block max-h-[480px] min-h-32 w-full object-cover"
+          className="pointer-events-none block max-h-[120cqw] min-h-24 w-full object-cover"
         />
         <UploadBadge kind="video" />
         <PlayBadge />
@@ -131,7 +162,7 @@ export function CardMedia({ item, display }: { item: ReferenceItem; display: Ref
           draggable={false}
           referrerPolicy="no-referrer"
           onError={() => setThumbFailed(true)}
-          className={`block min-h-16 w-full object-cover ${tall ? "max-h-[420px]" : "max-h-[300px]"}`}
+          className={`block min-h-16 w-full object-cover object-[center_30%] ${tall ? "max-h-[120cqw]" : "max-h-[75cqw]"}`}
         />
         <ProviderBadge provider={display.provider} />
         {isVideoLink(display) && <PlayBadge />}
@@ -212,6 +243,46 @@ export function DetailMedia({
 }) {
   const [thumbFailed, setThumbFailed] = useState(false);
 
+  if (item.kind === "file") {
+    const media = item.media;
+    return (
+      <div className="flex w-full max-w-[420px] flex-col items-center gap-4 rounded-xl border border-border bg-surface px-6 py-10 text-center shadow-sm">
+        <span className="flex size-16 items-center justify-center rounded-2xl bg-surface-hover">
+          <FileTypeIcon
+            contentType={media?.contentType ?? item.mimeType}
+            name={media?.name}
+            size={32}
+          />
+        </span>
+        <div className="min-w-0 max-w-full space-y-1">
+          <div className="break-words text-[14px] font-medium text-foreground">
+            {media?.name || display.title}
+          </div>
+          <div className="text-[12px] text-muted">
+            {[
+              extensionLabel(media?.name),
+              typeof media?.size === "number" ? formatBytes(media.size) : null,
+              media?.contentType,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
+        {media?.url ? (
+          <DownloadButton
+            fileId={media.id}
+            url={media.url}
+            label="Download"
+            showLabel
+            className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-[13px] font-medium text-accent-foreground transition-colors hover:bg-accent-hover disabled:opacity-60"
+          />
+        ) : (
+          <span className="text-[12px] text-muted">This file is no longer available</span>
+        )}
+      </div>
+    );
+  }
+
   if (item.kind === "image" && item.mediaUrl) {
     const url = item.mediaUrl;
     return (
@@ -223,7 +294,7 @@ export function DetailMedia({
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={url}
+          src={item.media?.previewUrl ?? url}
           alt={display.title}
           className="max-h-[60dvh] max-w-full rounded-lg object-contain shadow-sm md:max-h-full"
         />

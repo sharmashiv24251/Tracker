@@ -1,6 +1,7 @@
 // Shared server-side helpers (no Convex functions are registered here).
 import { MutationCtx, QueryCtx } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
+import { deleteFiles } from "./fileRefs";
 
 export type PersonSummary = { _id: Id<"people">; name: string };
 
@@ -139,13 +140,7 @@ export async function deleteCommentsFor(
 /** Deletes a comment with its notifications and its attached files. */
 export async function deleteComment(ctx: MutationCtx, comment: Doc<"comments">) {
   await deleteNotificationsForComment(ctx, comment._id);
-  for (const storageId of comment.attachmentIds ?? []) {
-    try {
-      await ctx.storage.delete(storageId);
-    } catch {
-      // Already gone: nothing to clean up.
-    }
-  }
+  await deleteFiles(ctx, comment.attachmentIds ?? []);
   await ctx.db.delete("comments", comment._id);
 }
 

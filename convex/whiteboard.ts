@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
-import { whiteboardKind } from "./schema";
+import { fileRef, whiteboardKind } from "./schema";
+import { assertFilesExist, deleteFiles, resolveFile } from "./fileRefs";
 import { BOARD_HEIGHT, BOARD_WIDTH, MAX_ITEMS, MAX_STROKE_POINTS } from "../lib/whiteboard";
 
 const MAX_TEXT = 4000;
@@ -48,8 +49,14 @@ export const list = query({
         }
         authorName = names.get(item.authorId) ?? null;
       }
-      const url = item.storageId ? await ctx.storage.getUrl(item.storageId) : null;
-      result.push({ ...item, url, authorName });
+      const file = item.storageId ? await resolveFile(ctx, item.storageId) : null;
+      result.push({
+        ...item,
+        // `url` is the original; the board draws `previewUrl` (small copy when there is one).
+        url: file?.url ?? null,
+        previewUrl: file?.previewUrl ?? null,
+        authorName,
+      });
     }
     return result;
   },
@@ -66,7 +73,7 @@ export const create = mutation({
     text: v.optional(v.string()),
     color: v.optional(v.string()),
     fontSize: v.optional(v.number()),
-    storageId: v.optional(v.id("_storage")),
+    storageId: v.optional(fileRef),
     points: v.optional(v.array(v.number())),
     strokeWidth: v.optional(v.number()),
     authorId: v.optional(v.id("people")),
@@ -75,6 +82,7 @@ export const create = mutation({
     const existing = await ctx.db.query("whiteboardItems").take(MAX_ITEMS);
     if (existing.length >= MAX_ITEMS) throw new Error("Board is full");
     if (args.kind === "image" && !args.storageId) throw new Error("An image is required");
+    if (args.storageId) await assertFilesExist(ctx, [args.storageId], "Image not found");
     if (args.kind === "stroke" && (!args.points || args.points.length < 2)) {
       throw new Error("A stroke needs points");
     }
@@ -136,7 +144,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const item = await ctx.db.get("whiteboardItems", args.id);
     if (!item) return null;
-    if (item.storageId) await ctx.storage.delete(item.storageId);
+    await deleteFiles(ctx, [item.storageId]);
     await ctx.db.delete("whiteboardItems", args.id);
     return null;
   },

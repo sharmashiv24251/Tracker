@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
+import { fileRef } from "./schema";
+import { assertFilesExist, resolveFile, resolveFiles } from "./fileRefs";
 import { extractMentionIds } from "../lib/mentions";
 import {
   PersonSummary,
@@ -12,8 +14,9 @@ import {
 const MAX_BODY = 5000;
 const MAX_ATTACHMENTS = 8;
 
-function imagesExcerpt(count: number): string {
-  return count === 1 ? "Sent an image" : `Sent ${count} images`;
+function attachmentsExcerpt(count: number, allImages: boolean): string {
+  if (allImages) return count === 1 ? "Sent an image" : `Sent ${count} images`;
+  return count === 1 ? "Sent a file" : `Sent ${count} files`;
 }
 
 export const list = query({
@@ -43,10 +46,7 @@ export const list = query({
       if (!authors.has(comment.authorId)) {
         authors.set(comment.authorId, personSummary(await ctx.db.get("people", comment.authorId)));
       }
-      const attachments: { id: Id<"_storage">; url: string | null }[] = [];
-      for (const id of comment.attachmentIds ?? []) {
-        attachments.push({ id, url: await ctx.storage.getUrl(id) });
-      }
+      const attachments = await resolveFiles(ctx, comment.attachmentIds);
       result.push({ ...comment, author: authors.get(comment.authorId) ?? null, attachments });
     }
     return result;
@@ -59,7 +59,7 @@ export const add = mutation({
     taskId: v.optional(v.id("tasks")),
     authorId: v.id("people"),
     body: v.string(),
-    attachmentIds: v.optional(v.array(v.id("_storage"))),
+    attachmentIds: v.optional(v.array(fileRef)),
   },
   handler: async (ctx, args) => {
     if (Boolean(args.referenceId) === Boolean(args.taskId)) {
@@ -69,11 +69,9 @@ export const add = mutation({
     const attachmentIds = [...new Set(args.attachmentIds ?? [])];
     if (!body && attachmentIds.length === 0) throw new Error("Comment is empty");
     if (attachmentIds.length > MAX_ATTACHMENTS) {
-      throw new Error(`At most ${MAX_ATTACHMENTS} images per comment`);
+      throw new Error(`At most ${MAX_ATTACHMENTS} attachments per comment`);
     }
-    for (const id of attachmentIds) {
-      if (!(await ctx.db.system.get("_storage", id))) throw new Error("Attachment not found");
-    }
+    await assertFilesExist(ctx, attachmentIds);
     if (body.length > MAX_BODY) throw new Error("Comment is too long");
     const author = await ctx.db.get("people", args.authorId);
     if (!author) throw new Error("Person not found");
@@ -104,7 +102,15 @@ export const add = mutation({
       ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
     });
 
-    const excerpt = body ? excerptOf(body) : imagesExcerpt(attachmentIds.length);
+    let excerpt = body ? excerptOf(body) : "";
+    if (!body) {
+      let allImages = true;
+      for (const id of attachmentIds) {
+        const file = await resolveFile(ctx, id);
+        if (!file.contentType?.startsWith("image/")) allImages = false;
+      }
+      excerpt = attachmentsExcerpt(attachmentIds.length, allImages);
+    }
     const notified = new Set<Id<"people">>([args.authorId]);
     for (const recipientId of mentionIds) {
       if (notified.has(recipientId)) continue;

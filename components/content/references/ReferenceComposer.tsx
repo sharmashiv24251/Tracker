@@ -11,6 +11,7 @@ import { CampaignPicker } from "@/components/content/campaigns/CampaignPicker";
 import { useIdentity } from "@/lib/identity";
 import { ParsedLink, parseLink } from "@/lib/links";
 import { formatBytes, uploadKind, useUploadFile, validateUpload } from "@/lib/useUploadFile";
+import { FileTypeIcon } from "@/components/comments/CommentImages";
 import { ModalShell } from "./ModalShell";
 import { providerTint } from "./shared";
 
@@ -51,7 +52,7 @@ function shortPath(link: ParsedLink): string {
   }
 }
 
-/** Collects image / video files from a clipboard or drag payload. */
+/** Collects files (any type) from a clipboard or drag payload. */
 export function filesFrom(data: DataTransfer | null): File[] {
   if (!data) return [];
   const out: File[] = [];
@@ -111,15 +112,18 @@ function FileThumb({ file }: { file: File }) {
     );
   }
   return (
-    <div className="flex size-full items-center justify-center bg-surface-hover text-muted">
-      <AlertCircle size={18} />
+    <div className="flex size-full flex-col items-center justify-center gap-1 bg-surface-hover px-2 text-muted-strong">
+      <FileTypeIcon contentType={file.type} name={file.name} size={24} />
+      <span className="max-w-full truncate text-[10px] font-medium uppercase tracking-wide text-muted">
+        {/\.([a-z0-9]{1,6})$/i.exec(file.name)?.[1] ?? "file"}
+      </span>
     </div>
   );
 }
 
 /**
  * One compact composer for every way of adding a reference: a smart link field with live
- * provider detection, or a set of pasted / dropped / picked image & video files.
+ * provider detection, or a set of pasted / dropped / picked files (images, videos, anything else).
  */
 export function ReferenceComposer({
   initialUrl = "",
@@ -191,12 +195,12 @@ export function ReferenceComposer({
         const total = files.length;
         for (const [index, file] of files.entries()) {
           setProgress({ index, total, fraction: 0 });
-          const { storageId, mimeType } = await uploadFile(file, (fraction) =>
+          const { fileId, mimeType } = await uploadFile(file, (fraction) =>
             setProgress({ index, total, fraction }),
           );
           await create({
-            kind: uploadKind(file) === "video" ? "video" : "image",
-            storageId,
+            kind: uploadKind(file),
+            storageId: fileId,
             mimeType,
             ...common,
           });
@@ -377,7 +381,7 @@ export function ReferenceComposer({
                     className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-muted-strong transition-colors hover:bg-surface-hover hover:text-foreground"
                   >
                     <Upload size={12} />
-                    upload images or videos
+                    upload images, videos or files
                   </button>
                   <span className="hidden sm:inline">— you can also paste or drop them here</span>
                 </div>
@@ -486,7 +490,6 @@ export function ReferenceComposer({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*,video/*"
           multiple
           hidden
           onChange={(e) => {

@@ -19,6 +19,7 @@ import { Id } from "@/convex/_generated/dataModel";
 import { Status, TaskSpace } from "@/lib/status";
 import { useIdentity } from "@/lib/identity";
 import { useUploadImage } from "@/lib/useUploadImage";
+import type { FileRef } from "@/lib/upload";
 import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
@@ -120,7 +121,7 @@ function TaskCreateForm({
   const [assigneeId, setAssigneeId] = useState<Id<"people"> | null | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const uploadImage = useUploadImage();
+  const uploadImage = useUploadImage({ area: "tasks" });
 
   // Photos stay local (object URLs) until submit, so cancelling never leaves orphaned files.
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
@@ -400,7 +401,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
   const createSubtask = useMutation(api.subtasks.create);
   const updateSubtask = useMutation(api.subtasks.update);
   const removeSubtask = useMutation(api.subtasks.remove);
-  const uploadImage = useUploadImage();
+  const uploadImage = useUploadImage({ area: "tasks" });
 
   const [title, setTitle] = useState(data.title);
   const [description, setDescription] = useState(data.description ?? "");
@@ -496,7 +497,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
   const lastPhotoLocked =
     (data.attachmentIds?.length ?? 0) <= 1 && !data.title.trim() && !title.trim();
 
-  const removeAttachment = (id: Id<"_storage">) => {
+  const removeAttachment = (id: FileRef) => {
     if (lastPhotoLocked) return;
     void updateTask({
       id: taskId,
@@ -505,7 +506,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
   };
 
   const viewerImages: LightboxImage[] = data.attachments.flatMap((a) =>
-    a.url ? [{ id: a.id, url: a.url }] : [],
+    a.url ? [{ id: a.id, url: a.url, fileId: a.id }] : [],
   );
   const viewerIndex = viewerId ? viewerImages.findIndex((img) => img.id === viewerId) : -1;
 
@@ -619,7 +620,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={a.url}
+                          src={a.previewUrl ?? a.url}
                           alt=""
                           className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
                         />
