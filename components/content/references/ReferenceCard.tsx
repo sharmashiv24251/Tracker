@@ -3,7 +3,7 @@
 import { memo } from "react";
 import { MessageCircle } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { CampaignLabel } from "@/components/content/campaigns/CampaignPicker";
+import { ProjectLabel } from "@/components/content/projects/PlacementPicker";
 import { firstName } from "@/lib/identity";
 import { CardMedia } from "./ReferenceMedia";
 import { ReferenceItem, describeReference } from "./shared";
@@ -59,7 +59,7 @@ export const ReferenceCard = memo(function ReferenceCard({
 
         <div className="flex items-center gap-2 pt-0.5">
           <div className="flex min-w-0 flex-1">
-            <CampaignLabel campaign={item.campaign} project={item.campaignProject} />
+            <ProjectLabel project={item.project} channel={item.channel} />
           </div>
           {comments > 0 && (
             <span

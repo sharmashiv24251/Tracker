@@ -245,3 +245,82 @@ body {
     animation: none;
   }
 }
+
+/* --- Portal bento --------------------------------------------------------------------- */
+
+.bento {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(140px, auto);
+  grid-template-areas:
+    "brand brand"
+    "software software"
+    "content content"
+    "whiteboard whiteboard"
+    "projects drive";
+}
+@media (min-width: 48rem) {
+  .bento {
+    gap: 1rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(170px, auto);
+    grid-template-areas:
+      "brand brand brand brand"
+      "software software content content"
+      "software software whiteboard whiteboard"
+      "projects projects drive drive";
+  }
+}
+@media (min-width: 64rem) {
+  .bento {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: 1fr 1.15fr 1.15fr;
+    height: clamp(540px, 66dvh, 740px);
+    grid-template-areas:
+      "brand    brand    brand      projects   drive"
+      "software software content    content    content"
+      "software software whiteboard whiteboard whiteboard";
+  }
+}
+
+/* --- Notification bell: rings (shake, then a short rest) while anything is unread -------- */
+
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  4% {
+    transform: rotate(16deg);
+  }
+  8% {
+    transform: rotate(-14deg);
+  }
+  12% {
+    transform: rotate(12deg);
+  }
+  16% {
+    transform: rotate(-10deg);
+  }
+  20% {
+    transform: rotate(7deg);
+  }
+  24% {
+    transform: rotate(-4deg);
+  }
+  28% {
+    transform: rotate(0);
+  }
+}
+
+.bell-ringing {
+  transform-origin: 50% 2px;
+  animation: bell-ring 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell-ringing {
+    animation: none;
+  }
+}

@@ -9,6 +9,7 @@
  */
 
 import type * as campaigns from "../campaigns.js";
+import type * as channels from "../channels.js";
 import type * as comments from "../comments.js";
 import type * as drive from "../drive.js";
 import type * as fileRefs from "../fileRefs.js";
@@ -19,6 +20,7 @@ import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
 import type * as people from "../people.js";
 import type * as projects from "../projects.js";
+import type * as projectsSeed from "../projectsSeed.js";
 import type * as recipes from "../recipes.js";
 import type * as references from "../references.js";
 import type * as seed from "../seed.js";
@@ -35,6 +37,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   campaigns: typeof campaigns;
+  channels: typeof channels;
   comments: typeof comments;
   drive: typeof drive;
   fileRefs: typeof fileRefs;
@@ -45,6 +48,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   people: typeof people;
   projects: typeof projects;
+  projectsSeed: typeof projectsSeed;
   recipes: typeof recipes;
   references: typeof references;
   seed: typeof seed;

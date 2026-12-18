@@ -10,11 +10,12 @@ import { useNav } from "@/lib/nav";
 import { Status } from "@/lib/status";
 import { Board } from "@/components/Board";
 import { MobileTaskList } from "@/components/MobileTaskList";
-import { CampaignPlacement, TaskModal } from "@/components/TaskModal";
+import { TaskModal } from "@/components/TaskModal";
+import { Placement } from "@/components/content/projects/PlacementPicker";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 
-/** The Content space's to-do board: To do · Working · Done · Archive, filtered by campaign. */
+/** The Content space's to-do board: To do · Working · Done · Archive, filtered by project. */
 export function ContentTodoView({ filter }: { filter: ContentFilter }) {
   const nav = useNav();
   // Same args as Board's optimistic update, so drag-and-drop moves stay instant.
@@ -38,11 +39,11 @@ export function ContentTodoView({ filter }: { filter: ContentFilter }) {
       .map((task) => (task.status === "on_hold" ? { ...task, status: "todo" as const } : task));
   }, [tasks, filter, selectedAssigneeId]);
 
-  // New tasks land where the user is looking: the filtered campaign / project, else Unsorted.
-  const defaultCampaign: CampaignPlacement =
-    filter.campaignId === null || filter.campaignId === "unsorted"
-      ? { campaignId: null, projectId: null }
-      : { campaignId: filter.campaignId, projectId: filter.projectId };
+  // New tasks land where the user is looking: the filtered project / channel, else Unsorted.
+  const defaultPlacement: Placement =
+    filter.projectId === null || filter.projectId === "unsorted"
+      ? { projectId: null, channelId: null }
+      : { projectId: filter.projectId, channelId: filter.channelId };
 
   // A task requested through navigation (e.g. a notification) takes precedence.
   const navTaskId =
@@ -144,7 +145,7 @@ export function ContentTodoView({ filter }: { filter: ContentFilter }) {
         taskId={modalTaskId}
         defaultStatus={defaultStatus}
         space="content"
-        defaultCampaign={defaultCampaign}
+        defaultPlacement={defaultPlacement}
       />
     </div>
   );

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { ContentFilter, normalizeFilter } from "@/lib/content";
-import { CampaignDot, ProjectGlyph } from "./CampaignPicker";
+import { ChannelGlyph, ProjectDot } from "./PlacementPicker";
 
 const chip = (active: boolean) =>
   `inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
@@ -14,25 +14,23 @@ const chip = (active: boolean) =>
 const FADE = 28; // px
 
 /**
- * "All · campaigns… · Unsorted", then — with a campaign selected — a divider and
- * "All projects · projects…". One horizontally scrolling row (no scrollbar) that takes the
+ * "All · projects… · Unsorted", then — with a project selected — a divider and
+ * "All channels · channels…". One horizontally scrolling row (no scrollbar) that takes the
  * remaining width; edges fade when there is more to scroll.
  */
-export function CampaignFilterBar({
+export function ProjectFilterBar({
   value,
   onChange,
 }: {
   value: ContentFilter;
   onChange: (f: ContentFilter) => void;
 }) {
-  const campaigns = useQuery(api.campaigns.list);
-  const list = campaigns ?? [];
-  const { campaignId, projectId } = normalizeFilter(value, campaigns);
+  const projects = useQuery(api.projects.listWithChannels);
+  const list = projects ?? [];
+  const { projectId, channelId } = normalizeFilter(value, projects);
   const selected =
-    campaignId && campaignId !== "unsorted"
-      ? (list.find((c) => c._id === campaignId) ?? null)
-      : null;
-  const showProjects = selected !== null && selected.projects.length > 0;
+    projectId && projectId !== "unsorted" ? (list.find((p) => p._id === projectId) ?? null) : null;
+  const showChannels = selected !== null && selected.channels.length > 0;
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -73,7 +71,7 @@ export function CampaignFilterBar({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [campaignId, projectId, showProjects]);
+  }, [projectId, channelId, showChannels]);
 
   const mask =
     edges.left || edges.right
@@ -91,54 +89,54 @@ export function CampaignFilterBar({
       <div className="flex w-max items-center gap-1.5">
         <button
           type="button"
-          data-active={campaignId === null}
-          onClick={() => onChange({ campaignId: null, projectId: null })}
-          className={chip(campaignId === null)}
+          data-active={projectId === null}
+          onClick={() => onChange({ projectId: null, channelId: null })}
+          className={chip(projectId === null)}
         >
           All
         </button>
-        {list.map((c) => (
+        {list.map((p) => (
           <button
-            key={c._id}
+            key={p._id}
             type="button"
-            data-active={campaignId === c._id}
-            onClick={() => onChange({ campaignId: c._id, projectId: null })}
-            className={chip(campaignId === c._id)}
+            data-active={projectId === p._id}
+            onClick={() => onChange({ projectId: p._id, channelId: null })}
+            className={chip(projectId === p._id)}
           >
-            <CampaignDot color={c.color} />
-            {c.name}
+            <ProjectDot color={p.color} />
+            {p.name}
           </button>
         ))}
         <button
           type="button"
-          data-active={campaignId === "unsorted"}
-          onClick={() => onChange({ campaignId: "unsorted", projectId: null })}
-          className={chip(campaignId === "unsorted")}
+          data-active={projectId === "unsorted"}
+          onClick={() => onChange({ projectId: "unsorted", channelId: null })}
+          className={chip(projectId === "unsorted")}
         >
           Unsorted
         </button>
 
-        {showProjects && (
+        {showChannels && (
           <>
             <div aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border sm:mx-1.5" />
             <button
               type="button"
-              data-active={projectId === null}
-              onClick={() => onChange({ campaignId: selected._id, projectId: null })}
-              className={`${chip(projectId === null)} animate-fade-up`}
+              data-active={channelId === null}
+              onClick={() => onChange({ projectId: selected._id, channelId: null })}
+              className={`${chip(channelId === null)} animate-fade-up`}
             >
-              All projects
+              All channels
             </button>
-            {selected.projects.map((p) => (
+            {selected.channels.map((c) => (
               <button
-                key={p._id}
+                key={c._id}
                 type="button"
-                data-active={projectId === p._id}
-                onClick={() => onChange({ campaignId: selected._id, projectId: p._id })}
-                className={`${chip(projectId === p._id)} animate-fade-up`}
+                data-active={channelId === c._id}
+                onClick={() => onChange({ projectId: selected._id, channelId: c._id })}
+                className={`${chip(channelId === c._id)} animate-fade-up`}
               >
-                <ProjectGlyph name={p.name} size={13} />
-                {p.name}
+                <ChannelGlyph name={c.name} size={13} />
+                {c.name}
               </button>
             ))}
           </>

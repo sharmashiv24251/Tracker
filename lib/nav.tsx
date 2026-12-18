@@ -2,13 +2,14 @@
 
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { Id } from "@/convex/_generated/dataModel";
+import { ContentFilter, EMPTY_FILTER } from "@/lib/content";
 
 /**
  * In-memory navigation for the single-page app. Not persisted: a fresh load always lands on
  * the welcome portal (`space: null`).
  */
 
-export type Space = "coding" | "content" | "whiteboard" | "drive";
+export type Space = "projects" | "coding" | "content" | "whiteboard" | "drive";
 export type ContentTab = "references" | "todo" | "recipes";
 
 type NavState = {
@@ -18,6 +19,12 @@ type NavState = {
   taskId: Id<"tasks"> | null;
   /** Open Drive folder (null = Drive root). Kept when switching spaces. */
   driveFolderId: Id<"driveFolders"> | null;
+  /** Open project page (null = the first one). Kept when switching spaces. */
+  projectPageId: Id<"projects"> | null;
+  /** Software board's project filter (null = all). Kept when switching spaces. */
+  softwareProjectId: Id<"projects"> | null;
+  /** Content's project / channel filter (References and To-do). Kept when switching spaces. */
+  contentFilter: ContentFilter;
 };
 
 export type NavTarget = Partial<NavState>;
@@ -30,6 +37,9 @@ const INITIAL: NavState = {
   referenceId: null,
   taskId: null,
   driveFolderId: null,
+  projectPageId: null,
+  softwareProjectId: null,
+  contentFilter: EMPTY_FILTER,
 };
 
 const NavContext = createContext<NavValue | null>(null);
@@ -47,6 +57,9 @@ export function NavProvider({ children }: { children: ReactNode }) {
       if (to.referenceId !== undefined) next.referenceId = to.referenceId;
       if (to.taskId !== undefined) next.taskId = to.taskId;
       if (to.driveFolderId !== undefined) next.driveFolderId = to.driveFolderId;
+      if (to.projectPageId !== undefined) next.projectPageId = to.projectPageId;
+      if (to.softwareProjectId !== undefined) next.softwareProjectId = to.softwareProjectId;
+      if (to.contentFilter !== undefined) next.contentFilter = to.contentFilter;
       // Switching space or content tab clears the open reference / task unless passed in the
       // same call, so a stale one doesn't pop open again when the user comes back.
       if (

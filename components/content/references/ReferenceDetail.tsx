@@ -10,7 +10,7 @@ import { HoldButton } from "@/components/ui/HoldButton";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { DownloadButton } from "@/components/comments/CommentImages";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
-import { CampaignPicker } from "@/components/content/campaigns/CampaignPicker";
+import { PlacementPicker } from "@/components/content/projects/PlacementPicker";
 import { CommentThread } from "@/components/comments/CommentThread";
 import { PROVIDER_LABEL } from "@/lib/links";
 import { firstName } from "@/lib/identity";
@@ -321,14 +321,14 @@ export function ReferenceDetail({
               <div className="space-y-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-[12px]">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted">Filed under</span>
-                  <CampaignPicker
-                    campaignId={item.campaignId ?? null}
-                    projectId={item.campaignProjectId ?? null}
+                  <PlacementPicker
+                    projectId={item.projectId ?? null}
+                    channelId={item.channelId ?? null}
                     onChange={(v) =>
                       void update({
                         id: item._id,
-                        campaignId: v.campaignId,
-                        campaignProjectId: v.projectId,
+                        projectId: v.projectId,
+                        channelId: v.channelId,
                       }).catch(() => {})
                     }
                   />

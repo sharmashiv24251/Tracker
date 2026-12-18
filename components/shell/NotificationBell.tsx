@@ -50,15 +50,20 @@ export function NotificationBell() {
       aria-haspopup="dialog"
       aria-expanded={open}
       title="Notifications"
-      className={`relative inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-60 ${
+      className={`relative inline-flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors disabled:pointer-events-none disabled:opacity-60 ${
         open
           ? "bg-surface-hover text-foreground"
           : "text-muted-strong hover:bg-surface-hover hover:text-foreground"
       }`}
     >
-      <Bell size={16} />
+      {/* Keeps ringing while anything is unread; opening the feed pauses it. */}
+      <Bell
+        size={21}
+        strokeWidth={2.1}
+        className={count > 0 && !open ? "bell-ringing text-foreground" : undefined}
+      />
       {count > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none tabular-nums text-accent-foreground ring-2 ring-background">
+        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold leading-none tabular-nums text-accent-foreground ring-2 ring-background">
           {count > 9 ? "9+" : count}
         </span>
       )}
@@ -245,7 +250,7 @@ function Row({ n, now, onOpen }: { n: Notification; now: number; onOpen: () => v
       ? "Reference"
       : target.space === "content"
         ? "Content to-do"
-        : "Coding task";
+        : "Software task";
   const unread = !n.read;
 
   return (

@@ -46,41 +46,103 @@ export const recipeTool = v.object({ name: v.string(), use: v.optional(v.string(
 /** One generation setting of a recipe ("Aspect ratio" / "3:4"). */
 export const recipeSetting = v.object({ label: v.string(), value: v.string() });
 
+/** Where a project stands, shown as a badge on its page. */
+export const projectPageStatus = v.union(
+  v.literal("active"),
+  v.literal("building"),
+  v.literal("paused"),
+  v.literal("archived"),
+);
+
+/** A link on a project page (website, repo, dashboard…). */
+export const projectLink = v.object({ label: v.string(), url: v.string() });
+
+/** A one-line fact ("Where it runs" / "GCP VM in London"). */
+export const projectFact = v.object({ label: v.string(), value: v.string() });
+
+/** A third-party service the project depends on and what for. */
+export const projectService = v.object({ name: v.string(), use: v.optional(v.string()) });
+
+/** A piece of work under a project (a client site, a sub-product…). */
+export const projectWork = v.object({
+  name: v.string(),
+  what: v.optional(v.string()),
+  url: v.optional(v.string()),
+  status: v.optional(v.string()),
+});
+
+/** A free-form section of a project page. `body` is light Markdown. */
+export const projectSection = v.object({ title: v.string(), body: v.string() });
+
 export default defineSchema({
+  // A project: the one shared entity everything hangs off. Software tasks, content to-dos,
+  // references and channels all point at it, and its page (the optional fields below) says
+  // what it is, so a new teammate or an agent can pick it up. Page lists are capped in
+  // convex/projects.ts. `order` sorts the Projects space (missing = after the ordered ones).
   projects: defineTable({
     name: v.string(),
     color: v.string(),
-  }).index("by_name", ["name"]),
+    tagline: v.optional(v.string()),
+    kind: v.optional(v.string()),
+    status: v.optional(projectPageStatus),
+    summary: v.optional(v.string()),
+    links: v.optional(v.array(projectLink)),
+    facts: v.optional(v.array(projectFact)),
+    stack: v.optional(v.array(v.string())),
+    services: v.optional(v.array(projectService)),
+    work: v.optional(v.array(projectWork)),
+    sections: v.optional(v.array(projectSection)),
+    order: v.optional(v.number()),
+    updatedById: v.optional(v.id("people")),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_name", ["name"])
+    .index("by_order", ["order"]),
+
+  // Where content for a project goes out ("Instagram", "X content", "Ads"…).
+  channels: defineTable({
+    projectId: v.id("projects"),
+    name: v.string(),
+  }).index("by_projectId", ["projectId"]),
 
   people: defineTable({
     name: v.string(),
   }).index("by_name", ["name"]),
 
+  // LEGACY (before projects were shared): content was filed under campaigns › campaign
+  // projects. Kept only so the previously deployed frontend keeps working; every campaign is
+  // linked to its project (`projectId`) and every campaign project to its channel
+  // (`channelId`) by convex/migrations.ts `unifyProjects`. Remove once that frontend is gone.
   campaigns: defineTable({
     name: v.string(),
     color: v.string(),
+    projectId: v.optional(v.id("projects")),
   }).index("by_name", ["name"]),
 
   campaignProjects: defineTable({
     campaignId: v.id("campaigns"),
     name: v.string(),
+    channelId: v.optional(v.id("channels")),
   }).index("by_campaignId", ["campaignId"]),
 
   tasks: defineTable({
     title: v.string(),
     description: v.optional(v.string()),
     status: taskStatus,
-    // Required for coding tasks only; content tasks never set it.
+    // Required for software (coding) tasks; optional for content to-dos (missing = unsorted).
     projectId: v.optional(v.id("projects")),
+    // Content only: the project's channel.
+    channelId: v.optional(v.id("channels")),
     assigneeId: v.optional(v.id("people")),
     attachmentIds: v.optional(v.array(fileRef)),
     // Missing === "coding" (tasks created before spaces existed).
     space: v.optional(spaceValidator),
-    // Content only; missing === unsorted.
+    // LEGACY placement (see `campaigns`); new code reads projectId / channelId.
     campaignId: v.optional(v.id("campaigns")),
     campaignProjectId: v.optional(v.id("campaignProjects")),
     createdById: v.optional(v.id("people")),
   })
+    .index("by_channelId", ["channelId"])
     .index("by_project", ["projectId"])
     .index("by_status", ["status"])
     .index("by_assignee", ["assigneeId"])
@@ -103,6 +165,10 @@ export default defineSchema({
     mimeType: v.optional(v.string()),
     title: v.optional(v.string()),
     note: v.optional(v.string()),
+    // Missing = unsorted. `channelId` always belongs to `projectId`.
+    projectId: v.optional(v.id("projects")),
+    channelId: v.optional(v.id("channels")),
+    // LEGACY placement (see `campaigns`).
     campaignId: v.optional(v.id("campaigns")),
     campaignProjectId: v.optional(v.id("campaignProjects")),
     addedById: v.optional(v.id("people")),
@@ -114,6 +180,8 @@ export default defineSchema({
     thumbnailStorageId: v.optional(fileRef),
     commentCount: v.optional(v.number()),
   })
+    .index("by_projectId", ["projectId"])
+    .index("by_channelId", ["channelId"])
     .index("by_campaignId", ["campaignId"])
     .index("by_campaignProjectId", ["campaignProjectId"]),
 

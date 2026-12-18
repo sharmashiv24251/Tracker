@@ -5,6 +5,7 @@ import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { FileRef, classifyFileRef } from "./fileRefs";
 import { FileArea, deleteObject, newObjectKey, putObject } from "./gcs";
+import { projectFromLegacy } from "./helpers";
 
 const BATCH = 200;
 
@@ -326,3 +327,49 @@ export const deleteUnreferencedConvexFiles = internalMutation({
     };
   },
 });
+
+// ---------------------------------------------------------------- Campaigns → projects
+
+/**
+ * Makes projects the one shared entity: links every campaign to its project (same name,
+ * aliases included, e.g. "Gudnweird" → "Good Weird"; created if missing), every campaign
+ * project to a channel of that project, and sets `projectId` / `channelId` on the content
+ * to-dos and references still filed only by campaign. Idempotent: run again after the old
+ * frontend is gone to catch anything it filed in the meantime.
+ */
+export const unifyProjects = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let campaigns = 0;
+    let channels = 0;
+    for (const campaignProject of await ctx.db.query("campaignProjects").take(1000)) {
+      await projectFromLegacy(ctx, campaignProject.campaignId, campaignProject._id);
+      channels++;
+    }
+    for (const campaign of await ctx.db.query("campaigns").take(1000)) {
+      await projectFromLegacy(ctx, campaign._id, undefined);
+      campaigns++;
+    }
+
+    let tasks = 0;
+    for (const task of await ctx.db
+      .query("tasks")
+      .withIndex("by_space", (q) => q.eq("space", "content"))
+      .take(2000)) {
+      if (task.projectId || !task.campaignId) continue;
+      const placement = await projectFromLegacy(ctx, task.campaignId, task.campaignProjectId);
+      await ctx.db.patch("tasks", task._id, placement);
+      tasks++;
+    }
+
+    let references = 0;
+    for (const ref of await ctx.db.query("references").take(2000)) {
+      if (ref.projectId || !ref.campaignId) continue;
+      const placement = await projectFromLegacy(ctx, ref.campaignId, ref.campaignProjectId);
+      await ctx.db.patch("references", ref._id, placement);
+      references++;
+    }
+    return { campaigns, channels, tasks, references };
+  },
+});
+

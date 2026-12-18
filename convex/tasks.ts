@@ -3,7 +3,15 @@ import { QueryCtx, mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { fileRef, spaceValidator, taskStatus } from "./schema";
 import { FileRef, assertFilesExist, deleteFiles, resolveFile, resolveFiles } from "./fileRefs";
-import { campaignResolver, deleteCommentsFor, resolvePeople, resolvePlacement } from "./helpers";
+import {
+  campaignResolver,
+  deleteCommentsFor,
+  placementResolver,
+  projectFromLegacy,
+  resolvePeople,
+  resolvePlacement,
+  resolveProjectPlacement,
+} from "./helpers";
 
 type Space = "coding" | "content";
 
@@ -45,6 +53,7 @@ export const list = query({
       tasks.map((t) => t.assigneeId).filter((id): id is Id<"people"> => id !== undefined),
     );
     const resolveCampaign = campaignResolver(ctx);
+    const resolveChannel = placementResolver(ctx);
 
     const result = [];
     for (const task of tasks) {
@@ -56,10 +65,13 @@ export const list = query({
       const coverUrl = task.attachmentIds?.[0]
         ? (await resolveFile(ctx, task.attachmentIds[0])).previewUrl
         : null;
+      // `campaign` / `campaignProject`: LEGACY, for the previously deployed frontend.
       const { campaign, campaignProject } = await resolveCampaign(task);
+      const { channel } = await resolveChannel(task);
       result.push({
         ...task,
         project: task.projectId ? (projects.get(task.projectId) ?? null) : null,
+        channel,
         assignee: task.assigneeId ? (people.get(task.assigneeId) ?? null) : null,
         subtaskTotal: subtasks.length,
         subtaskDone: subtasks.filter((s) => s.done).length,
@@ -99,7 +111,17 @@ export const get = query({
     }));
     const attachments = await resolveFiles(ctx, task.attachmentIds);
     const { campaign, campaignProject } = await campaignResolver(ctx)(task);
-    return { ...task, project, assignee, subtasks, attachments, campaign, campaignProject };
+    const { channel } = await placementResolver(ctx)(task);
+    return {
+      ...task,
+      project,
+      channel,
+      assignee,
+      subtasks,
+      attachments,
+      campaign,
+      campaignProject,
+    };
   },
 });
 
@@ -112,6 +134,8 @@ export const create = mutation({
     assigneeId: v.optional(v.id("people")),
     attachmentIds: v.optional(v.array(fileRef)),
     space: v.optional(spaceValidator),
+    channelId: v.optional(v.id("channels")),
+    // LEGACY placement, from the previously deployed frontend; mapped to project / channel.
     campaignId: v.optional(v.id("campaigns")),
     campaignProjectId: v.optional(v.id("campaignProjects")),
     createdById: v.optional(v.id("people")),
@@ -145,12 +169,19 @@ export const create = mutation({
       });
     }
 
-    if (args.projectId) throw new Error("Content tasks cannot have a coding project");
-    const placement = await resolvePlacement(
+    const legacy = await resolvePlacement(
       ctx,
       { campaignId: undefined, campaignProjectId: undefined },
       { campaignId: args.campaignId, campaignProjectId: args.campaignProjectId },
     );
+    const placement =
+      args.campaignId || args.campaignProjectId
+        ? await projectFromLegacy(ctx, legacy.campaignId, legacy.campaignProjectId)
+        : await resolveProjectPlacement(
+            ctx,
+            { projectId: undefined, channelId: undefined },
+            { projectId: args.projectId, channelId: args.channelId },
+          );
     return await ctx.db.insert("tasks", {
       title,
       description: args.description?.trim() || undefined,
@@ -158,8 +189,10 @@ export const create = mutation({
       assigneeId: args.assigneeId,
       attachmentIds: args.attachmentIds,
       space: "content",
-      campaignId: placement.campaignId,
-      campaignProjectId: placement.campaignProjectId,
+      projectId: placement.projectId,
+      channelId: placement.channelId,
+      campaignId: legacy.campaignId,
+      campaignProjectId: legacy.campaignProjectId,
       createdById: args.createdById,
     });
   },
@@ -169,7 +202,8 @@ type TaskPatch = Partial<{
   title: string;
   description: string | undefined;
   status: Doc<"tasks">["status"];
-  projectId: Id<"projects">;
+  projectId: Id<"projects"> | undefined;
+  channelId: Id<"channels"> | undefined;
   assigneeId: Id<"people"> | undefined;
   attachmentIds: FileRef[];
   campaignId: Id<"campaigns"> | undefined;
@@ -182,9 +216,12 @@ export const update = mutation({
     title: v.optional(v.string()),
     description: v.optional(v.union(v.string(), v.null())),
     status: v.optional(taskStatus),
-    projectId: v.optional(v.id("projects")),
+    // Software tasks always keep a project; content to-dos can be unsorted (`null`).
+    projectId: v.optional(v.union(v.id("projects"), v.null())),
+    channelId: v.optional(v.union(v.id("channels"), v.null())),
     assigneeId: v.optional(v.union(v.id("people"), v.null())),
     attachmentIds: v.optional(v.array(fileRef)),
+    // LEGACY placement (previously deployed frontend).
     campaignId: v.optional(v.union(v.id("campaigns"), v.null())),
     campaignProjectId: v.optional(v.union(v.id("campaignProjects"), v.null())),
   },
@@ -211,26 +248,37 @@ export const update = mutation({
         args.description === null ? undefined : args.description.trim() || undefined;
     }
     if (args.status !== undefined) patch.status = args.status;
-    if (args.projectId !== undefined) {
-      if (space === "content") throw new Error("Content tasks cannot have a coding project");
-      const project = await ctx.db.get("projects", args.projectId);
-      if (!project) throw new Error("Project not found");
-      patch.projectId = args.projectId;
-    }
-    if (args.assigneeId !== undefined) {
-      patch.assigneeId = args.assigneeId === null ? undefined : args.assigneeId;
-    }
-    if (args.campaignId !== undefined || args.campaignProjectId !== undefined) {
-      if (space === "coding" && (args.campaignId || args.campaignProjectId)) {
-        throw new Error("Coding tasks cannot be placed in a campaign");
+    if (space === "coding") {
+      if (args.channelId || args.campaignId || args.campaignProjectId) {
+        throw new Error("Software tasks are filed by project only");
       }
-      const placement = await resolvePlacement(
+      if (args.projectId === null) throw new Error("A software task needs a project");
+      if (args.projectId !== undefined) {
+        if (!(await ctx.db.get("projects", args.projectId))) throw new Error("Project not found");
+        patch.projectId = args.projectId;
+      }
+    } else if (args.campaignId !== undefined || args.campaignProjectId !== undefined) {
+      const legacy = await resolvePlacement(
         ctx,
         { campaignId: existing.campaignId, campaignProjectId: existing.campaignProjectId },
         { campaignId: args.campaignId, campaignProjectId: args.campaignProjectId },
       );
-      patch.campaignId = placement.campaignId;
-      patch.campaignProjectId = placement.campaignProjectId;
+      patch.campaignId = legacy.campaignId;
+      patch.campaignProjectId = legacy.campaignProjectId;
+      const placement = await projectFromLegacy(ctx, legacy.campaignId, legacy.campaignProjectId);
+      patch.projectId = placement.projectId;
+      patch.channelId = placement.channelId;
+    } else if (args.projectId !== undefined || args.channelId !== undefined) {
+      const placement = await resolveProjectPlacement(
+        ctx,
+        { projectId: existing.projectId, channelId: existing.channelId },
+        { projectId: args.projectId, channelId: args.channelId },
+      );
+      patch.projectId = placement.projectId;
+      patch.channelId = placement.channelId;
+    }
+    if (args.assigneeId !== undefined) {
+      patch.assigneeId = args.assigneeId === null ? undefined : args.assigneeId;
     }
     if (args.attachmentIds !== undefined) {
       const previous = new Set<string>(existing.attachmentIds ?? []);

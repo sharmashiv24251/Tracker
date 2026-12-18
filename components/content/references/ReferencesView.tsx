@@ -65,7 +65,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Some other overlay (task modal, campaigns modal, lightbox, a dropdown) is in front. */
+/** Some other overlay (task modal, channels modal, lightbox, a dropdown) is in front. */
 function otherLayerOpen(): boolean {
   return (
     document.querySelector(".animate-overlay-in") !== null ||
@@ -84,7 +84,7 @@ type ComposerState = { key: number; url?: string; files?: File[] };
 /** The reference repository: masonry grid of saved links / images / videos + composer + detail. */
 export function ReferencesView({ filter }: { filter: ContentFilter }) {
   const references = useQuery(api.references.list);
-  const campaigns = useQuery(api.campaigns.list);
+  const projects = useQuery(api.projects.listWithChannels);
   const { referenceId, go } = useNav();
   const now = useNow();
   const [gridRef, gridWidth] = useWidth<HTMLDivElement>();
@@ -111,20 +111,20 @@ export function ReferencesView({ filter }: { filter: ContentFilter }) {
   }, [items, columns]);
 
   const defaultPlacement: Placement = useMemo(() => {
-    if (filter.campaignId === null || filter.campaignId === "unsorted") {
-      return { campaignId: null, projectId: null };
+    if (filter.projectId === null || filter.projectId === "unsorted") {
+      return { projectId: null, channelId: null };
     }
-    return { campaignId: filter.campaignId, projectId: filter.projectId };
+    return { projectId: filter.projectId, channelId: filter.channelId };
   }, [filter]);
 
   const filterLabel = useMemo(() => {
-    if (filter.campaignId === null) return null;
-    if (filter.campaignId === "unsorted") return "Unsorted";
-    const c = campaigns?.find((x) => x._id === filter.campaignId);
-    if (!c) return null;
-    const p = filter.projectId ? c.projects.find((x) => x._id === filter.projectId) : null;
-    return p ? `${c.name} › ${p.name}` : c.name;
-  }, [filter, campaigns]);
+    if (filter.projectId === null) return null;
+    if (filter.projectId === "unsorted") return "Unsorted";
+    const p = projects?.find((x) => x._id === filter.projectId);
+    if (!p) return null;
+    const c = filter.channelId ? p.channels.find((x) => x._id === filter.channelId) : null;
+    return c ? `${p.name} › ${c.name}` : p.name;
+  }, [filter, projects]);
 
   const openComposer = useCallback((init: { url?: string; files?: File[] } = {}) => {
     keyRef.current += 1;

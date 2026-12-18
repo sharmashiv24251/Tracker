@@ -9,6 +9,7 @@ import { CodingSpace } from "@/components/coding/CodingSpace";
 import { ContentSpace } from "@/components/content/ContentSpace";
 import { WhiteboardSpace } from "@/components/whiteboard/WhiteboardSpace";
 import { DriveSpace } from "@/components/drive/DriveSpace";
+import { ProjectsSpace } from "@/components/projects/ProjectsSpace";
 import { UploadPanel } from "@/components/drive/UploadPanel";
 import { DriveUploadProvider } from "@/lib/driveUploads";
 
@@ -58,6 +59,7 @@ function App() {
     <div className={`flex flex-1 flex-col ${locked}`}>
       <TopBar />
       <div className="flex min-h-0 flex-1 flex-col">
+        {space === "projects" && <ProjectsSpace />}
         {space === "coding" && <CodingSpace />}
         {space === "content" && <ContentSpace />}
         {space === "whiteboard" && <WhiteboardSpace />}

@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useQuery } from "convex/react";
-import { Bookmark, ChefHat, ListTodo, Megaphone } from "lucide-react";
+import { Bookmark, ChefHat, ListTodo, Radio } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { ContentFilter, EMPTY_FILTER, normalizeFilter } from "@/lib/content";
+import { ContentFilter, normalizeFilter } from "@/lib/content";
 import { ContentTab, useNav } from "@/lib/nav";
-import { CampaignFilterBar } from "./campaigns/CampaignFilterBar";
-import { CampaignsModal } from "./campaigns/CampaignsModal";
+import { ProjectFilterBar } from "./projects/ProjectFilterBar";
+import { ChannelsModal } from "./projects/ChannelsModal";
 import { ReferencesView } from "./references/ReferencesView";
 import { ContentTodoView } from "./todo/ContentTodoView";
 import { RecipesView } from "./recipes/RecipesView";
@@ -19,28 +19,28 @@ const TABS: { id: ContentTab; label: string; Icon: typeof Bookmark }[] = [
 ];
 
 /**
- * Content planner: References | To-do (sharing one campaign / project filter) | Recipes (how
- * the good stuff was made; not filed under campaigns, so the filter hides there).
+ * Content planner: References | To-do (sharing one project / channel filter) | Recipes (how
+ * the good stuff was made; not filed under projects, so the filter hides there).
  */
 export function ContentSpace() {
-  const { contentTab, go } = useNav();
-  const campaigns = useQuery(api.campaigns.list);
-  const [rawFilter, setFilter] = useState<ContentFilter>(EMPTY_FILTER);
-  const [campaignsOpen, setCampaignsOpen] = useState(false);
+  const { contentTab, contentFilter: rawFilter, go } = useNav();
+  const projects = useQuery(api.projects.listWithChannels);
+  const setFilter = (f: ContentFilter) => go({ contentFilter: f });
+  const [channelsOpen, setChannelsOpen] = useState(false);
 
-  // Campaigns / projects deleted elsewhere fall back gracefully instead of filtering to nothing.
-  const filter = normalizeFilter(rawFilter, campaigns);
+  // Projects / channels deleted elsewhere fall back gracefully instead of filtering to nothing.
+  const filter = normalizeFilter(rawFilter, projects);
   const filtered = contentTab !== "recipes";
 
-  const campaignsButton = (className: string) => (
+  const channelsButton = (className: string) => (
     <button
       type="button"
-      onClick={() => setCampaignsOpen(true)}
-      title="Manage campaigns"
+      onClick={() => setChannelsOpen(true)}
+      title="Projects & channels"
       className={`items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium text-muted-strong transition-colors hover:bg-surface-hover hover:text-foreground sm:px-2.5 sm:text-[13px] ${className}`}
     >
-      <Megaphone size={14} />
-      <span>Campaigns</span>
+      <Radio size={14} />
+      <span>Channels</span>
     </button>
   );
 
@@ -74,16 +74,16 @@ export function ContentSpace() {
               );
             })}
           </div>
-          {filtered && campaignsButton("inline-flex shrink-0 md:hidden")}
+          {filtered && channelsButton("inline-flex shrink-0 md:hidden")}
         </div>
 
         {filtered && (
           <>
             <div className="hidden h-5 w-px shrink-0 bg-border md:block" />
 
-            <CampaignFilterBar value={filter} onChange={setFilter} />
+            <ProjectFilterBar value={filter} onChange={setFilter} />
 
-            {campaignsButton("hidden shrink-0 md:inline-flex")}
+            {channelsButton("hidden shrink-0 md:inline-flex")}
           </>
         )}
       </div>
@@ -94,7 +94,7 @@ export function ContentSpace() {
         {contentTab === "recipes" && <RecipesView />}
       </div>
 
-      <CampaignsModal open={campaignsOpen} onClose={() => setCampaignsOpen(false)} />
+      <ChannelsModal open={channelsOpen} onClose={() => setChannelsOpen(false)} />
     </div>
   );
 }

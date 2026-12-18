@@ -27,7 +27,7 @@ import { Avatar } from "./ui/Avatar";
 import { HoldButton } from "./ui/HoldButton";
 import { ProjectIcon } from "./ui/ProjectIcon";
 import { StatusPicker } from "./pickers";
-import { CampaignLabel } from "./content/campaigns/CampaignPicker";
+import { ProjectLabel } from "@/components/content/projects/PlacementPicker";
 
 type TaskListItem = FunctionReturnType<typeof api.tasks.list>[number];
 
@@ -91,8 +91,7 @@ export function MobileTaskList({
         const matchDesc = t.description?.toLowerCase().includes(q);
         const matchProject =
           t.project?.name.toLowerCase().includes(q) ||
-          t.campaign?.name.toLowerCase().includes(q) ||
-          t.campaignProject?.name.toLowerCase().includes(q);
+          t.channel?.name.toLowerCase().includes(q);
         const matchAssignee = t.assignee?.name.toLowerCase().includes(q);
         if (!matchTitle && !matchDesc && !matchProject && !matchAssignee) {
           return false;
@@ -207,7 +206,7 @@ export function MobileTaskList({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
                 space === "content"
-                  ? "Filter tasks by name, assignee, campaign…"
+                  ? "Filter tasks by name, assignee, project…"
                   : "Filter tasks by name, assignee, project…"
               }
               className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted"
@@ -270,7 +269,7 @@ export function MobileTaskList({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 {space === "content" ? (
                   <div className="flex min-w-0">
-                    <CampaignLabel campaign={task.campaign} project={task.campaignProject} />
+                    <ProjectLabel project={task.project} channel={task.channel} />
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 truncate text-[11px] font-medium text-muted">

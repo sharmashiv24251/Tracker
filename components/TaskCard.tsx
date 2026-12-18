@@ -6,7 +6,7 @@ import { FunctionReturnType } from "convex/server";
 import { Paperclip, ListChecks, Trash2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { TaskSpace } from "@/lib/status";
-import { CampaignLabel } from "./content/campaigns/CampaignPicker";
+import { ProjectLabel } from "@/components/content/projects/PlacementPicker";
 import { Avatar } from "./ui/Avatar";
 import { HoldButton } from "./ui/HoldButton";
 import { ProjectIcon } from "./ui/ProjectIcon";
@@ -51,7 +51,7 @@ export function TaskCard({
 
       {space === "content" ? (
         <div className="mb-1.5 flex min-w-0">
-          <CampaignLabel campaign={task.campaign} project={task.campaignProject} />
+          <ProjectLabel project={task.project} channel={task.channel} />
         </div>
       ) : (
         task.project && (

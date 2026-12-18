@@ -25,20 +25,14 @@ import { Button } from "./ui/Button";
 import { HoldButton } from "./ui/HoldButton";
 import { AssigneePicker, ProjectPicker, StatusPicker } from "./pickers";
 import { ImageLightbox, LightboxImage } from "./ImageLightbox";
-import { CampaignPicker } from "./content/campaigns/CampaignPicker";
+import { Placement, PlacementPicker } from "./content/projects/PlacementPicker";
 import { CommentThread } from "./comments/CommentThread";
 
 type TaskDetail = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type SubtaskDetail = TaskDetail["subtasks"][number];
 type Person = FunctionReturnType<typeof api.people.list>[number];
 
-/** Campaign placement for a new content task (usually the active filter). */
-export type CampaignPlacement = {
-  campaignId: Id<"campaigns"> | null;
-  projectId: Id<"campaignProjects"> | null;
-};
-
-const UNSORTED: CampaignPlacement = { campaignId: null, projectId: null };
+const UNSORTED: Placement = { projectId: null, channelId: null };
 
 /** Paste / drop inside a comment composer belongs to the comment, not to the task. */
 function isInCommentComposer(target: EventTarget | null): boolean {
@@ -58,7 +52,7 @@ export function TaskModal({
   taskId,
   defaultStatus = "todo",
   space = "coding",
-  defaultCampaign,
+  defaultPlacement,
 }: {
   open: boolean;
   onClose: () => void;
@@ -67,7 +61,7 @@ export function TaskModal({
   /** The board a new task is created on. Existing tasks use their own space. */
   space?: TaskSpace;
   /** Content only: where a new task is filed. Defaults to Unsorted. */
-  defaultCampaign?: CampaignPlacement;
+  defaultPlacement?: Placement;
 }) {
   const [activeId, setActiveId] = useState<Id<"tasks"> | null>(taskId);
   // Re-sync with the requested task whenever the modal opens or the request changes
@@ -86,7 +80,7 @@ export function TaskModal({
         <TaskCreateForm
           space={space}
           defaultStatus={defaultStatus}
-          defaultCampaign={defaultCampaign ?? UNSORTED}
+          defaultPlacement={defaultPlacement ?? UNSORTED}
           onCreated={(id) => setActiveId(id)}
           onClose={onClose}
         />
@@ -98,13 +92,13 @@ export function TaskModal({
 function TaskCreateForm({
   space,
   defaultStatus,
-  defaultCampaign,
+  defaultPlacement,
   onCreated,
   onClose,
 }: {
   space: TaskSpace;
   defaultStatus: Status;
-  defaultCampaign: CampaignPlacement;
+  defaultPlacement: Placement;
   onCreated: (id: Id<"tasks">) => void;
   onClose: () => void;
 }) {
@@ -117,7 +111,7 @@ function TaskCreateForm({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<Status>(defaultStatus);
   const [projectId, setProjectId] = useState<Id<"projects"> | null>(null);
-  const [placement, setPlacement] = useState<CampaignPlacement>(defaultCampaign);
+  const [placement, setPlacement] = useState<Placement>(defaultPlacement);
   const [assigneeId, setAssigneeId] = useState<Id<"people"> | null | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,8 +205,8 @@ function TaskCreateForm({
         ? await createTask({
             ...common,
             space: "content",
-            campaignId: placement.campaignId ?? undefined,
-            campaignProjectId: placement.projectId ?? undefined,
+            projectId: placement.projectId ?? undefined,
+            channelId: placement.channelId ?? undefined,
           })
         : await createTask({
             ...common,
@@ -305,9 +299,9 @@ function TaskCreateForm({
         <div className="mt-3 flex flex-wrap gap-2">
           <StatusPicker space={space} value={status} onChange={setStatus} />
           {isContent ? (
-            <CampaignPicker
-              campaignId={placement.campaignId}
+            <PlacementPicker
               projectId={placement.projectId}
+              channelId={placement.channelId}
               onChange={setPlacement}
             />
           ) : (
@@ -554,14 +548,14 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
             onChange={(status) => void updateTask({ id: taskId, status })}
           />
           {space === "content" ? (
-            <CampaignPicker
-              campaignId={data.campaignId ?? null}
-              projectId={data.campaignProjectId ?? null}
+            <PlacementPicker
+              projectId={data.projectId ?? null}
+              channelId={data.channelId ?? null}
               onChange={(v) =>
                 void updateTask({
                   id: taskId,
-                  campaignId: v.campaignId,
-                  campaignProjectId: v.projectId,
+                  projectId: v.projectId,
+                  channelId: v.channelId,
                 })
               }
             />

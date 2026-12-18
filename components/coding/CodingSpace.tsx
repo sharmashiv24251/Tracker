@@ -24,7 +24,8 @@ export function CodingSpace() {
   const projects = useQuery(api.projects.list) ?? [];
   const people = useQuery(api.people.list) ?? [];
 
-  const [selectedProjectId, setSelectedProjectId] = useState<Id<"projects"> | null>(null);
+  const selectedProjectId = nav.softwareProjectId;
+  const setSelectedProjectId = (id: Id<"projects"> | null) => nav.go({ softwareProjectId: id });
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<Id<"people"> | null>(null);
 
   const [taskModalOpen, setTaskModalOpen] = useState(false);

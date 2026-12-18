@@ -4,10 +4,9 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { AlertCircle, Film, Link2, Plus, Upload, X } from "lucide-react";
 import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
-import { CampaignPicker } from "@/components/content/campaigns/CampaignPicker";
+import { Placement, PlacementPicker } from "@/components/content/projects/PlacementPicker";
 import { useIdentity } from "@/lib/identity";
 import { ParsedLink, parseLink } from "@/lib/links";
 import { formatBytes, uploadKind, useUploadFile, validateUpload } from "@/lib/useUploadFile";
@@ -15,10 +14,7 @@ import { FileTypeIcon } from "@/components/comments/CommentImages";
 import { ModalShell } from "./ModalShell";
 import { providerTint } from "./shared";
 
-export type Placement = {
-  campaignId: Id<"campaigns"> | null;
-  projectId: Id<"campaignProjects"> | null;
-};
+export type { Placement };
 
 const MAX_FILES = 20;
 
@@ -185,8 +181,8 @@ export function ReferenceComposer({
     setError(null);
     const common = {
       note: note.trim() || undefined,
-      campaignId: placement.campaignId ?? undefined,
-      campaignProjectId: placement.projectId ?? undefined,
+      projectId: placement.projectId ?? undefined,
+      channelId: placement.channelId ?? undefined,
       addedById: me?._id,
     };
     let done = 0;
@@ -433,7 +429,7 @@ export function ReferenceComposer({
               </div>
               {files.length > 1 && (
                 <p className="text-[12px] text-muted">
-                  Each file is saved as its own reference with the note and campaign below.
+                  Each file is saved as its own reference with the note and project below.
                 </p>
               )}
               {hasProblem && (
@@ -464,9 +460,9 @@ export function ReferenceComposer({
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
           <div className="min-w-0">
-            <CampaignPicker
-              campaignId={placement.campaignId}
+            <PlacementPicker
               projectId={placement.projectId}
+              channelId={placement.channelId}
               onChange={setPlacement}
             />
           </div>
