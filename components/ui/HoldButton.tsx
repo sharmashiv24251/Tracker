@@ -10,9 +10,9 @@ import { ButtonHTMLAttributes, ReactNode, useCallback, useEffect, useRef, useSta
  */
 export function HoldButton({
   onConfirm,
-  duration = 2000,
+  duration = 300,
   children,
-  holdingLabel = "Keep holding…",
+  holdingLabel = null,
   variant = "danger",
   size = "md",
   className = "",
@@ -22,7 +22,7 @@ export function HoldButton({
   onConfirm: () => void;
   duration?: number;
   children: ReactNode;
-  /** Shown while the fill is running. Pass `null` to keep `children`. */
+  /** Shown while the fill is running. Default `null` keeps `children` (the hold is short). */
   holdingLabel?: ReactNode | null;
   /** `danger`: solid red button. `quiet`: ghost button that turns red as it fills (icon rows). */
   variant?: "danger" | "quiet";
@@ -31,6 +31,7 @@ export function HoldButton({
   const [progress, setProgress] = useState(0);
   const [holding, setHolding] = useState(false);
   const raf = useRef<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef(0);
   const fired = useRef(false);
   const progressRef = useRef(0);
@@ -38,49 +39,60 @@ export function HoldButton({
   const stopLoop = () => {
     if (raf.current !== null) cancelAnimationFrame(raf.current);
     raf.current = null;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
   };
 
   const begin = useCallback(() => {
     if (disabled || holding) return;
     fired.current = false;
     setHolding(true);
+    stopLoop();
     // Resume from wherever a drain left the fill, so quick re-presses feel continuous.
     start.current = performance.now() - progressRef.current * duration;
+    // A timer decides when it fires (exact even if frames are slow); frames only paint the fill.
+    timer.current = setTimeout(
+      () => {
+        stopLoop();
+        fired.current = true;
+        progressRef.current = 1;
+        setProgress(1);
+        setHolding(false);
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(20);
+        onConfirm();
+      },
+      Math.max(0, (1 - progressRef.current) * duration),
+    );
     const tick = (now: number) => {
       const p = Math.min(1, (now - start.current) / duration);
       progressRef.current = p;
       setProgress(p);
-      if (p >= 1) {
-        raf.current = null;
-        fired.current = true;
-        setHolding(false);
-        if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(20);
-        onConfirm();
-        return;
-      }
-      raf.current = requestAnimationFrame(tick);
+      if (p < 1) raf.current = requestAnimationFrame(tick);
+      else raf.current = null;
     };
-    stopLoop();
     raf.current = requestAnimationFrame(tick);
   }, [disabled, holding, duration, onConfirm]);
 
   const cancel = useCallback(() => {
     if (fired.current) return;
+    const wasHolding = timer.current !== null;
     stopLoop();
     setHolding(false);
-    // Drain back to empty quickly.
-    const from = progressRef.current;
+    // Drain back to empty quickly, from the true fill (frames can lag behind the clock).
+    const from = wasHolding
+      ? Math.min(1, (performance.now() - start.current) / duration)
+      : progressRef.current;
     if (from <= 0) return;
     const t0 = performance.now();
     const drain = (now: number) => {
-      const p = Math.max(0, from - (now - t0) / 250);
+      const p = Math.max(0, from - (now - t0) / 150);
       progressRef.current = p;
       setProgress(p);
       if (p > 0) raf.current = requestAnimationFrame(drain);
       else raf.current = null;
     };
     raf.current = requestAnimationFrame(drain);
-  }, []);
+  }, [duration]);
 
   useEffect(() => stopLoop, []);
 

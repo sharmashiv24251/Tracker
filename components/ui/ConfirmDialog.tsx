@@ -31,7 +31,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           {danger ? (
-            // Destructive: press and hold for 2 s, so nothing goes by accident.
+            // Destructive: press and hold for a moment (0.3 s), so nothing goes by accident.
             <HoldButton
               size="sm"
               onConfirm={() => {
