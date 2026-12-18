@@ -13,6 +13,7 @@ import { ProjectsModal } from "@/components/ProjectsModal";
 import { PeopleModal } from "@/components/PeopleModal";
 import { useFolder } from "@/components/FolderSwitcher";
 import { ContentComingSoon } from "@/components/ContentComingSoon";
+import { Portal } from "@/components/Portal";
 
 export default function Home() {
   const [folder, setFolder] = useFolder();
@@ -48,11 +49,24 @@ export default function Home() {
     setTaskModalOpen(true);
   };
 
+  const goToPortal = () => {
+    setTaskModalOpen(false);
+    setProjectsOpen(false);
+    setPeopleOpen(false);
+    setFolder(null);
+  };
+
+  // Every fresh load starts at the welcome portal until a folder is picked.
+  if (folder === null) return <Portal onSelect={setFolder} />;
+
   return (
-    <div className="flex min-h-screen flex-1 flex-col">
+    // On desktop the app is locked to the viewport so the board fills the space under the
+    // header and each column scrolls on its own; mobile keeps normal page scrolling.
+    <div className="flex min-h-screen flex-1 flex-col md:h-dvh md:min-h-0 md:flex-none md:overflow-hidden">
       <Header
         folder={folder}
         onFolderChange={setFolder}
+        onHome={goToPortal}
         selectedProjectId={selectedProjectId}
         onSelectProject={setSelectedProjectId}
         selectedAssigneeId={selectedAssigneeId}
@@ -62,7 +76,7 @@ export default function Home() {
         onOpenPeople={() => setPeopleOpen(true)}
       />
 
-      <main className="flex flex-1 flex-col pt-3 md:pt-5">
+      <main className="flex flex-1 flex-col pt-3 md:min-h-0 md:pt-5">
         {folder === "content" ? (
           <ContentComingSoon />
         ) : tasks === undefined ? (
@@ -72,7 +86,7 @@ export default function Home() {
         ) : (
           <>
             {/* Desktop View: Full Kanban Board with Drag and Drop */}
-            <div className="hidden md:flex flex-1 flex-col">
+            <div className="hidden md:flex min-h-0 flex-1 flex-col">
               <Board tasks={filteredTasks} onTaskClick={openTask} onAddTask={openNewTask} />
             </div>
 

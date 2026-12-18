@@ -25,6 +25,8 @@
   --status-done-bg: #e7f8f1;
   --status-hold: #c8760a;
   --status-hold-bg: #fdf1e0;
+  --status-archived: #a6a6ad;
+  --status-archived-bg: #eeeef1;
 
   --shadow-color: 220 20% 40%;
 }
@@ -55,6 +57,8 @@
     --status-done-bg: #103227;
     --status-hold: #e4a341;
     --status-hold-bg: #3a2a10;
+    --status-archived: #6c6c74;
+    --status-archived-bg: #1a1a1e;
 
     --shadow-color: 220 40% 2%;
   }
@@ -85,6 +89,8 @@
   --color-status-done-bg: var(--status-done-bg);
   --color-status-hold: var(--status-hold);
   --color-status-hold-bg: var(--status-hold-bg);
+  --color-status-archived: var(--status-archived);
+  --color-status-archived-bg: var(--status-archived-bg);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -128,6 +134,19 @@ body {
   box-shadow:
     0 1px 2px hsl(var(--shadow-color) / 0.06),
     0 2px 8px hsl(var(--shadow-color) / 0.06);
+}
+
+/* Thin, quiet scrollbar for in-column card lists */
+.column-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  overscroll-behavior: contain;
+}
+.column-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.column-scroll::-webkit-scrollbar-thumb {
+  border-width: 1px;
 }
 
 .no-scrollbar::-webkit-scrollbar {

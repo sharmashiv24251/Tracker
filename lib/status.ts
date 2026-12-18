@@ -1,5 +1,8 @@
-export const STATUSES = ["todo", "in_progress", "done", "on_hold"] as const;
+export const STATUSES = ["todo", "in_progress", "done", "on_hold", "archived"] as const;
 export type Status = (typeof STATUSES)[number];
+
+/** Where finished work is filed away; kept out of "All" views and new-task creation. */
+export const ARCHIVED_STATUS = "archived" satisfies Status;
 
 export const STATUS_CONFIG: Record<
   Status,
@@ -16,5 +19,10 @@ export const STATUS_CONFIG: Record<
     label: "On Hold",
     colorVar: "var(--status-hold)",
     bgVar: "var(--status-hold-bg)",
+  },
+  archived: {
+    label: "Archive",
+    colorVar: "var(--status-archived)",
+    bgVar: "var(--status-archived-bg)",
   },
 };

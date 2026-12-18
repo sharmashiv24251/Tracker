@@ -6,6 +6,7 @@ export const taskStatus = v.union(
   v.literal("in_progress"),
   v.literal("done"),
   v.literal("on_hold"),
+  v.literal("archived"),
 );
 
 export default defineSchema({

@@ -1,7 +1,6 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import { useMutation } from "convex/react";
 import { FunctionReturnType } from "convex/server";
 import { Paperclip, ListChecks, Trash2 } from "lucide-react";
@@ -19,7 +18,9 @@ export function TaskCard({
   onClick: () => void;
 }) {
   const removeTask = useMutation(api.tasks.remove);
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  // The Board's DragOverlay renders the moving copy, so the original card stays in place
+  // (dimmed). Translating it would push it outside its column's scroll area.
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: task._id,
   });
 
@@ -36,7 +37,6 @@ export function TaskCard({
       {...attributes}
       onClick={onClick}
       style={{
-        transform: transform ? CSS.Translate.toString(transform) : undefined,
         opacity: isDragging ? 0.3 : 1,
       }}
       className="card-shadow group cursor-pointer touch-none rounded-xl border border-border bg-surface p-3.5 transition-colors hover:border-border-strong"

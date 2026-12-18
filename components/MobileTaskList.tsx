@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { STATUSES, STATUS_CONFIG, Status } from "@/lib/status";
+import { ARCHIVED_STATUS, STATUSES, STATUS_CONFIG, Status } from "@/lib/status";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 import { Avatar } from "./ui/Avatar";
 import { ProjectIcon } from "./ui/ProjectIcon";
@@ -38,19 +38,21 @@ export function MobileTaskList({
   const removeTask = useMutation(api.tasks.remove);
   const updateTask = useMutation(api.tasks.update);
 
-  // Status counts
+  // Status counts ("All" leaves archived tasks out, matching the list it shows)
   const counts = useMemo(() => {
     const map: Record<Status | "all", number> = {
-      all: tasks.length,
+      all: 0,
       todo: 0,
       in_progress: 0,
       done: 0,
       on_hold: 0,
+      archived: 0,
     };
     for (const t of tasks) {
       if (map[t.status] !== undefined) {
         map[t.status]++;
       }
+      if (t.status !== ARCHIVED_STATUS) map.all++;
     }
     return map;
   }, [tasks]);
@@ -58,7 +60,10 @@ export function MobileTaskList({
   // Filter tasks by status and search
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
-      if (selectedStatus !== "all" && t.status !== selectedStatus) {
+      if (selectedStatus === "all") {
+        // Archived tasks only show when the Archive filter is picked
+        if (t.status === ARCHIVED_STATUS) return false;
+      } else if (t.status !== selectedStatus) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -74,6 +79,10 @@ export function MobileTaskList({
       return true;
     });
   }, [tasks, selectedStatus, searchQuery]);
+
+  // New tasks never start in Archive; fall back to To Do there and in "All"
+  const newTaskStatus: Status =
+    selectedStatus === "all" || selectedStatus === ARCHIVED_STATUS ? "todo" : selectedStatus;
 
   const handleDelete = (e: React.MouseEvent, taskId: Id<"tasks">) => {
     e.stopPropagation();
@@ -207,13 +216,15 @@ export function MobileTaskList({
                 ? `No tasks in "${STATUS_CONFIG[selectedStatus].label}"`
                 : "Create your first task to get started"}
             </p>
-            <button
-              onClick={() => onAddTask(selectedStatus !== "all" ? selectedStatus : "todo")}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white shadow-sm hover:bg-accent-hover"
-            >
-              <Plus size={13} />
-              Add task
-            </button>
+            {selectedStatus !== ARCHIVED_STATUS && (
+              <button
+                onClick={() => onAddTask(newTaskStatus)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white shadow-sm hover:bg-accent-hover"
+              >
+                <Plus size={13} />
+                Add task
+              </button>
+            )}
           </div>
         ) : (
           filteredTasks.map((task) => (
@@ -316,7 +327,7 @@ export function MobileTaskList({
 
       {/* Floating Action Button for Mobile */}
       <button
-        onClick={() => onAddTask(selectedStatus !== "all" ? selectedStatus : "todo")}
+        onClick={() => onAddTask(newTaskStatus)}
         aria-label="Create new task"
         className="fixed bottom-6 right-5 z-30 flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg shadow-accent/30 transition-transform active:scale-95"
       >

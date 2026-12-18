@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -32,37 +32,28 @@ export function Board({
   onTaskClick: (id: Id<"tasks">) => void;
   onAddTask: (status: Status) => void;
 }) {
-  const updateTask = useMutation(api.tasks.update);
+  // Optimistically move the card in the local query cache so it doesn't snap back
+  // while the mutation is in flight; Convex rolls this back automatically on error
+  // and drops it once the server result arrives.
+  const updateTask = useMutation(api.tasks.update).withOptimisticUpdate((localStore, args) => {
+    const { id, status } = args;
+    if (status === undefined) return;
+    const list = localStore.getQuery(api.tasks.list, {});
+    if (list === undefined) return;
+    localStore.setQuery(
+      api.tasks.list,
+      {},
+      list.map((t) => (t._id === id ? { ...t, status } : t)),
+    );
+  });
   const [activeTask, setActiveTask] = useState<TaskListItem | null>(null);
-  const [optimisticStatuses, setOptimisticStatuses] = useState<Record<string, Status>>({});
+  const [activeWidth, setActiveWidth] = useState<number | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  // Clear optimistic override once the server state catches up
-  useEffect(() => {
-    setOptimisticStatuses((prev) => {
-      let hasChange = false;
-      const next = { ...prev };
-      for (const task of tasks) {
-        if (next[task._id] === task.status) {
-          delete next[task._id];
-          hasChange = true;
-        }
-      }
-      return hasChange ? next : prev;
-    });
-  }, [tasks]);
-
-  const displayTasks = useMemo(() => {
-    return tasks.map((t) => {
-      const override = optimisticStatuses[t._id];
-      return override ? { ...t, status: override } : t;
-    });
-  }, [tasks, optimisticStatuses]);
-
-  const byStatus = (status: Status) => displayTasks.filter((t) => t.status === status);
+  const byStatus = (status: Status) => tasks.filter((t) => t.status === status);
 
   // Prioritize pointer location for drop target detection, fallback to bounding box
   const collisionDetection: CollisionDetection = (args) => {
@@ -74,8 +65,9 @@ export function Board({
   };
 
   function handleDragStart(event: DragStartEvent) {
-    const task = displayTasks.find((t) => t._id === event.active.id);
+    const task = tasks.find((t) => t._id === event.active.id);
     setActiveTask(task ?? null);
+    setActiveWidth(event.active.rect.current.initial?.width ?? null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -87,20 +79,11 @@ export function Board({
     if (!STATUSES.includes(newStatus)) return;
 
     const taskId = active.id as Id<"tasks">;
-    const task = displayTasks.find((t) => t._id === taskId);
+    const task = tasks.find((t) => t._id === taskId);
     if (!task || task.status === newStatus) return;
 
-    // Instantly reflect change locally so it doesn't snap back
-    setOptimisticStatuses((prev) => ({ ...prev, [taskId]: newStatus }));
-
-    // Send mutation to server
     updateTask({ id: taskId, status: newStatus }).catch((err) => {
       console.error("Failed to update task status:", err);
-      setOptimisticStatuses((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
     });
   }
 
@@ -112,7 +95,9 @@ export function Board({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveTask(null)}
     >
-      <div className="flex flex-1 gap-5 overflow-x-auto px-6 pb-6">
+      {/* Fills the height left under the header; columns scroll on their own and the
+          board scrolls sideways when five columns don't fit at a readable width. */}
+      <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-4">
         {STATUSES.map((status) => (
           <Column
             key={status}
@@ -125,7 +110,10 @@ export function Board({
       </div>
       <DragOverlay dropAnimation={{ duration: 150, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>
         {activeTask && (
-          <div className="w-[288px] rotate-2 shadow-2xl cursor-grabbing pointer-events-none">
+          <div
+            className="rotate-2 shadow-2xl cursor-grabbing pointer-events-none"
+            style={{ width: activeWidth ?? 288 }}
+          >
             <TaskCard task={activeTask} onClick={() => {}} />
           </div>
         )}

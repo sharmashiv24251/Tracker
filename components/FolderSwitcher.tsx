@@ -1,61 +1,21 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Code2, PenLine } from "lucide-react";
 
 export type Folder = "coding" | "content";
 
-const STORAGE_KEY = "tack:folder";
-const DEFAULT_FOLDER: Folder = "coding";
-
-const FOLDERS: { id: Folder; label: string; Icon: typeof Code2 }[] = [
+export const FOLDERS: { id: Folder; label: string; Icon: typeof Code2 }[] = [
   { id: "coding", label: "Coding", Icon: Code2 },
   { id: "content", label: "Content", Icon: PenLine },
 ];
 
-// --- Persistence: a tiny localStorage-backed external store ---------------
-
-const listeners = new Set<() => void>();
-
-function readFolder(): Folder {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return value === "content" || value === "coding" ? value : DEFAULT_FOLDER;
-  } catch {
-    return DEFAULT_FOLDER;
-  }
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  // Keep other tabs in sync too.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-function setFolder(folder: Folder) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, folder);
-  } catch {
-    // Storage unavailable (private mode etc.) — nothing to persist.
-  }
-  listeners.forEach((l) => l());
-}
-
 /**
- * The currently open top-level folder, remembered across reloads.
- * The server snapshot is always the default, so hydration never mismatches;
- * React swaps in the stored value right after hydrating.
+ * The currently open top-level folder. Held in memory only, so every fresh load
+ * starts at the welcome portal (`null`) on both server and client.
  */
-export function useFolder(): [Folder, (folder: Folder) => void] {
-  const folder = useSyncExternalStore(subscribe, readFolder, () => DEFAULT_FOLDER);
-  return [folder, setFolder];
+export function useFolder(): [Folder | null, (folder: Folder | null) => void] {
+  return useState<Folder | null>(null);
 }
 
 // --- UI ---------------------------------------------------------------------

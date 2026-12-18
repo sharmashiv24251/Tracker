@@ -12,6 +12,7 @@ import { Folder, FolderSwitcher } from "./FolderSwitcher";
 export function Header({
   folder,
   onFolderChange,
+  onHome,
   selectedProjectId,
   onSelectProject,
   selectedAssigneeId,
@@ -22,6 +23,7 @@ export function Header({
 }: {
   folder: Folder;
   onFolderChange: (folder: Folder) => void;
+  onHome: () => void;
   selectedProjectId: Id<"projects"> | null;
   onSelectProject: (id: Id<"projects"> | null) => void;
   selectedAssigneeId: Id<"people"> | null;
@@ -38,8 +40,15 @@ export function Header({
     <header className="sticky top-0 z-30 flex flex-col gap-2.5 sm:gap-3 border-b border-border bg-background/80 px-4 sm:px-6 py-3 sm:py-4 backdrop-blur-md">
       <div className="flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2 min-w-0">
-          <h1 className="truncate text-[15px] sm:text-[16px] font-semibold tracking-tight text-foreground font-heading">
-            who&apos;s working on what?
+          <h1 className="min-w-0">
+            <button
+              type="button"
+              onClick={onHome}
+              title="Back to Envo headquarters"
+              className="block max-w-full truncate rounded-sm text-[15px] sm:text-[16px] font-semibold tracking-tight text-foreground font-heading transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              who&apos;s working on what?
+            </button>
           </h1>
         </div>
 
