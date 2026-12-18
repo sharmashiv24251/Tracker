@@ -122,8 +122,11 @@ export const create = mutation({
     createdById: v.optional(v.id("people")),
   },
   handler: async (ctx, args) => {
+    // A photo alone is a valid task ("update this one"): the title may then be empty.
     const title = args.title.trim();
-    if (!title) throw new Error("Title is required");
+    if (!title && (args.attachmentIds?.length ?? 0) === 0) {
+      throw new Error("A task needs a title or a photo");
+    }
     const space: Space = args.space ?? "coding";
 
     if (args.createdById && !(await ctx.db.get("people", args.createdById))) {
@@ -195,11 +198,18 @@ export const update = mutation({
     const space: Space = existing.space ?? "coding";
 
     const patch: TaskPatch = {};
-    if (args.title !== undefined) {
-      const title = args.title.trim();
-      if (!title) throw new Error("Title is required");
-      patch.title = title;
+    // An untitled task must keep at least one photo (and a photo-only task keeps its title
+    // optional), judged on the state after this call.
+    const nextTitle = args.title !== undefined ? args.title.trim() : existing.title.trim();
+    const nextAttachmentCount = (args.attachmentIds ?? existing.attachmentIds ?? []).length;
+    if (!nextTitle && nextAttachmentCount === 0) {
+      throw new Error(
+        args.title !== undefined
+          ? "A task needs a title or a photo"
+          : "Add a title before removing the last photo",
+      );
     }
+    if (args.title !== undefined) patch.title = nextTitle;
     if (args.description !== undefined) {
       patch.description =
         args.description === null ? undefined : args.description.trim() || undefined;

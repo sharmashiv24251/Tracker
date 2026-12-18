@@ -4,12 +4,17 @@ import { Id } from "./_generated/dataModel";
 import { extractMentionIds } from "../lib/mentions";
 import {
   PersonSummary,
-  deleteNotificationsForComment,
+  deleteComment,
   excerptOf,
   personSummary,
 } from "./helpers";
 
 const MAX_BODY = 5000;
+const MAX_ATTACHMENTS = 8;
+
+function imagesExcerpt(count: number): string {
+  return count === 1 ? "Sent an image" : `Sent ${count} images`;
+}
 
 export const list = query({
   args: {
@@ -38,7 +43,11 @@ export const list = query({
       if (!authors.has(comment.authorId)) {
         authors.set(comment.authorId, personSummary(await ctx.db.get("people", comment.authorId)));
       }
-      result.push({ ...comment, author: authors.get(comment.authorId) ?? null });
+      const attachments: { id: Id<"_storage">; url: string | null }[] = [];
+      for (const id of comment.attachmentIds ?? []) {
+        attachments.push({ id, url: await ctx.storage.getUrl(id) });
+      }
+      result.push({ ...comment, author: authors.get(comment.authorId) ?? null, attachments });
     }
     return result;
   },
@@ -50,13 +59,21 @@ export const add = mutation({
     taskId: v.optional(v.id("tasks")),
     authorId: v.id("people"),
     body: v.string(),
+    attachmentIds: v.optional(v.array(v.id("_storage"))),
   },
   handler: async (ctx, args) => {
     if (Boolean(args.referenceId) === Boolean(args.taskId)) {
       throw new Error("A comment needs exactly one target");
     }
     const body = args.body.trim();
-    if (!body) throw new Error("Comment is empty");
+    const attachmentIds = [...new Set(args.attachmentIds ?? [])];
+    if (!body && attachmentIds.length === 0) throw new Error("Comment is empty");
+    if (attachmentIds.length > MAX_ATTACHMENTS) {
+      throw new Error(`At most ${MAX_ATTACHMENTS} images per comment`);
+    }
+    for (const id of attachmentIds) {
+      if (!(await ctx.db.system.get("_storage", id))) throw new Error("Attachment not found");
+    }
     if (body.length > MAX_BODY) throw new Error("Comment is too long");
     const author = await ctx.db.get("people", args.authorId);
     if (!author) throw new Error("Person not found");
@@ -84,9 +101,10 @@ export const add = mutation({
       authorId: args.authorId,
       body,
       mentionIds,
+      ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
     });
 
-    const excerpt = excerptOf(body);
+    const excerpt = body ? excerptOf(body) : imagesExcerpt(attachmentIds.length);
     const notified = new Set<Id<"people">>([args.authorId]);
     for (const recipientId of mentionIds) {
       if (notified.has(recipientId)) continue;
@@ -126,7 +144,6 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const comment = await ctx.db.get("comments", args.id);
     if (!comment) return null;
-    await deleteNotificationsForComment(ctx, comment._id);
     if (comment.referenceId) {
       const ref = await ctx.db.get("references", comment.referenceId);
       if (ref) {
@@ -135,7 +152,7 @@ export const remove = mutation({
         });
       }
     }
-    await ctx.db.delete("comments", args.id);
+    await deleteComment(ctx, comment);
     return null;
   },
 });

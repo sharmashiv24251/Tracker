@@ -132,9 +132,21 @@ export async function deleteCommentsFor(
           .withIndex("by_taskId", (q) => q.eq("taskId", target.taskId))
           .take(1000);
   for (const comment of comments) {
-    await deleteNotificationsForComment(ctx, comment._id);
-    await ctx.db.delete("comments", comment._id);
+    await deleteComment(ctx, comment);
   }
+}
+
+/** Deletes a comment with its notifications and its attached files. */
+export async function deleteComment(ctx: MutationCtx, comment: Doc<"comments">) {
+  await deleteNotificationsForComment(ctx, comment._id);
+  for (const storageId of comment.attachmentIds ?? []) {
+    try {
+      await ctx.storage.delete(storageId);
+    } catch {
+      // Already gone: nothing to clean up.
+    }
+  }
+  await ctx.db.delete("comments", comment._id);
 }
 
 export function excerptOf(body: string, max = 140): string {

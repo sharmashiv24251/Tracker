@@ -304,9 +304,16 @@ export function MobileTaskList({
               </div>
 
               {/* Task Title */}
-              <h3 className="text-[14px] font-medium leading-snug text-foreground">
-                {task.title}
-              </h3>
+              {task.title ? (
+                <h3 className="text-[14px] font-medium leading-snug text-foreground">
+                  {task.title}
+                </h3>
+              ) : (
+                // A photo-only task: the cover already says it all.
+                !task.coverUrl && (
+                  <h3 className="text-[14px] font-medium leading-snug text-muted">Untitled</h3>
+                )
+              )}
 
               {/* Description preview */}
               {task.description && (

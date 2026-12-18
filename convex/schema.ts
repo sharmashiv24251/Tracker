@@ -109,6 +109,7 @@ export default defineSchema({
     authorId: v.id("people"),
     body: v.string(),
     mentionIds: v.array(v.id("people")),
+    attachmentIds: v.optional(v.array(v.id("_storage"))),
   })
     .index("by_referenceId", ["referenceId"])
     .index("by_taskId", ["taskId"]),

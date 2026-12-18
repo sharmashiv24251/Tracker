@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { FunctionReturnType } from "convex/server";
+import { FunctionArgs, FunctionReturnType } from "convex/server";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Doc, Id } from "@/convex/_generated/dataModel";
 import { firstName, useIdentity } from "@/lib/identity";
 import { extractMentionIds } from "@/lib/mentions";
 import { Avatar } from "@/components/ui/Avatar";
+import { CommentImages } from "./CommentImages";
 import { Composer } from "./Composer";
 import { RichText } from "./RichText";
 import { fullTime, relativeTime, useNow } from "./time";
@@ -39,8 +40,10 @@ function optimisticComment(
     taskId?: Id<"tasks">;
     authorId: Id<"people">;
     body: string;
+    attachmentIds?: Id<"_storage">[];
   },
   people: Doc<"people">[],
+  previews: Map<Id<"_storage">, string>,
 ): Comment {
   const author = people.find((p) => p._id === args.authorId);
   const now = Date.now();
@@ -53,6 +56,8 @@ function optimisticComment(
     body: args.body.trim(),
     mentionIds: extractMentionIds(args.body, people),
     author: author ? { _id: author._id, name: author.name } : null,
+    attachmentIds: args.attachmentIds,
+    attachments: (args.attachmentIds ?? []).map((id) => ({ id, url: previews.get(id) ?? null })),
   };
 }
 
@@ -74,13 +79,22 @@ export function CommentThread({
   const now = useNow();
   const [confirmId, setConfirmId] = useState<Id<"comments"> | null>(null);
 
-  const addComment = useMutation(api.comments.add).withOptimisticUpdate((store, args) => {
-    const key = listArgsFor(args);
-    if (!key) return;
-    const current = store.getQuery(api.comments.list, key);
-    if (current === undefined) return;
-    store.setQuery(api.comments.list, key, [...current, optimisticComment(args, people)]);
-  });
+  const addMutation = useMutation(api.comments.add);
+  // Built per send so the optimistic comment can show the composer's local image previews.
+  const addComment = (
+    args: FunctionArgs<typeof api.comments.add>,
+    previews: Map<Id<"_storage">, string>,
+  ) =>
+    addMutation.withOptimisticUpdate((store, a) => {
+      const key = listArgsFor(a);
+      if (!key) return;
+      const current = store.getQuery(api.comments.list, key);
+      if (current === undefined) return;
+      store.setQuery(api.comments.list, key, [
+        ...current,
+        optimisticComment(a, people, previews),
+      ]);
+    })(args);
 
   const removeComment = useMutation(api.comments.remove).withOptimisticUpdate(
     (store, args) => {
@@ -177,9 +191,14 @@ export function CommentThread({
                       </button>
                     )}
                   </div>
-                  <div className="mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.55] text-foreground [overflow-wrap:anywhere]">
-                    <RichText body={comment.body} people={people} meId={me?._id} />
-                  </div>
+                  {comment.body && (
+                    <div className="mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.55] text-foreground [overflow-wrap:anywhere]">
+                      <RichText body={comment.body} people={people} meId={me?._id} />
+                    </div>
+                  )}
+                  {comment.attachments.length > 0 && (
+                    <CommentImages images={comment.attachments} className="mt-1.5" />
+                  )}
                 </div>
               </li>
             );
@@ -192,7 +211,17 @@ export function CommentThread({
           key={target.id}
           me={me}
           people={people}
-          onSend={(body) => addComment({ ...listArgs, authorId: me._id, body })}
+          onSend={(body, attachmentIds, previews) =>
+            addComment(
+              {
+                ...listArgs,
+                authorId: me._id,
+                body,
+                ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+              },
+              previews,
+            )
+          }
         />
       ) : (
         <p className="text-[12.5px] text-muted">Choose who you are to join the conversation.</p>

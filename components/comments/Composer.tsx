@@ -2,6 +2,8 @@
 
 import {
   ChangeEvent,
+  ClipboardEvent,
+  DragEvent,
   KeyboardEvent,
   useEffect,
   useId,
@@ -11,8 +13,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, AtSign } from "lucide-react";
-import { Doc } from "@/convex/_generated/dataModel";
+import { ArrowUp, AtSign, ImagePlus, Loader2, X } from "lucide-react";
+import { Doc, Id } from "@/convex/_generated/dataModel";
+import { useUploadImage } from "@/lib/useUploadImage";
 import { firstName } from "@/lib/identity";
 import { mentionHandle } from "@/lib/mentions";
 import { Avatar } from "@/components/ui/Avatar";
@@ -26,6 +29,19 @@ const LIST_WIDTH = 232;
 const ROW_HEIGHT = 34;
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+export const MAX_ATTACHMENTS = 8;
+
+type LocalImage = { key: string; file: File; url: string };
+
+/** Image files from a FileList / DataTransfer, ignoring everything else. */
+function imageFiles(list: FileList | File[] | null | undefined): File[] {
+  return Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
+}
+
+function hasFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes("Files");
+}
 
 /** The `@word` token the caret is in (or right after), if any. */
 function mentionAt(value: string, caret: number): { start: number; end: number; query: string } | null {
@@ -80,10 +96,24 @@ export function Composer({
 }: {
   me: Doc<"people">;
   people: Doc<"people">[];
-  /** Resolves when the server accepted the comment; rejects on failure. */
-  onSend: (body: string) => Promise<unknown>;
+  /**
+   * Resolves when the server accepted the comment; rejects on failure. `previews` maps each
+   * uploaded storage id to a local object URL, for the optimistic comment.
+   */
+  onSend: (
+    body: string,
+    attachmentIds: Id<"_storage">[],
+    previews: Map<Id<"_storage">, string>,
+  ) => Promise<unknown>;
 }) {
   const [value, setValue] = useState("");
+  const [images, setImages] = useState<LocalImage[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  // Object URLs this composer still owns; revoked on removal, after sending, or on unmount.
+  const ownedUrls = useRef(new Set<string>());
+  const uploadImage = useUploadImage({ maxDimension: 2048 });
   const [mention, setMention] = useState<MentionState | null>(null);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -195,19 +225,116 @@ export function Composer({
     syncMention(next, caret);
   }
 
-  function send() {
+  useEffect(() => {
+    const owned = ownedUrls.current;
+    return () => {
+      owned.forEach((url) => URL.revokeObjectURL(url));
+      owned.clear();
+    };
+  }, []);
+
+  function addImages(files: File[]) {
+    if (files.length === 0) return;
+    const room = MAX_ATTACHMENTS - images.length;
+    if (room <= 0) {
+      setError(`Up to ${MAX_ATTACHMENTS} images per comment.`);
+      return;
+    }
+    const accepted = files.slice(0, room).map((file) => {
+      const url = URL.createObjectURL(file);
+      ownedUrls.current.add(url);
+      return { key: `${url}`, file, url };
+    });
+    setImages((prev) => [...prev, ...accepted]);
+    setError(
+      files.length > room ? `Up to ${MAX_ATTACHMENTS} images per comment.` : null,
+    );
+  }
+
+  function removeImage(key: string) {
+    const img = images.find((i) => i.key === key);
+    if (img) {
+      URL.revokeObjectURL(img.url);
+      ownedUrls.current.delete(img.url);
+    }
+    setImages((prev) => prev.filter((i) => i.key !== key));
+  }
+
+  function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = imageFiles(e.clipboardData?.files);
+    if (files.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!uploading) addImages(files);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = uploading ? "none" : "copy";
+    if (!dragging) setDragging(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
+    setDragging(false);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    if (!uploading) addImages(imageFiles(e.dataTransfer.files));
+  }
+
+  async function send() {
     const body = value.trim();
-    if (!body) return;
-    setValue("");
+    if ((!body && images.length === 0) || uploading) return;
+    const sending = images;
     setMention(null);
     setDismissedStart(null);
     setError(null);
+
+    let attachmentIds: Id<"_storage">[] = [];
+    const previews = new Map<Id<"_storage">, string>();
+    if (sending.length > 0) {
+      setUploading(true);
+      try {
+        attachmentIds = await Promise.all(sending.map((img) => uploadImage(img.file)));
+      } catch {
+        setUploading(false);
+        setError("Couldn't upload the images. Try again.");
+        return;
+      }
+      setUploading(false);
+      attachmentIds.forEach((id, i) => previews.set(id, sending[i].url));
+    }
+
+    setValue("");
+    setImages([]);
     textareaRef.current?.focus();
-    onSend(body).catch((err: unknown) => {
-      // Give the text back so nothing is lost (unless they already started a new one).
-      setValue((current) => (current.trim() ? current : body));
-      setError(err instanceof Error && err.message ? cleanError(err.message) : "Couldn't post that comment.");
-    });
+    onSend(body, attachmentIds, previews).then(
+      () => {
+        // The server copy has real URLs now; the local previews can go.
+        for (const img of sending) {
+          URL.revokeObjectURL(img.url);
+          ownedUrls.current.delete(img.url);
+        }
+      },
+      (err: unknown) => {
+        // Give everything back so nothing is lost (unless they already started a new one).
+        setValue((current) => (current.trim() ? current : body));
+        setImages((current) => (current.length > 0 ? current : sending));
+        setError(
+          err instanceof Error && err.message
+            ? cleanError(err.message)
+            : "Couldn't post that comment.",
+        );
+      },
+    );
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -239,62 +366,135 @@ export function Composer({
 
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      send();
+      void send();
     }
   }
 
-  const empty = value.trim().length === 0;
+  const empty = value.trim().length === 0 && images.length === 0;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      data-comment-composer=""
+      onDragOver={handleDragOver}
+      onDragEnter={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="flex flex-col gap-1"
+    >
       <div ref={boxRef} className="flex items-end gap-2">
         <Avatar name={me.name} size="sm" className="mb-[5px] ring-0" />
-        <div className="flex min-w-0 flex-1 items-end rounded-xl border border-border bg-surface transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15">
-          <textarea
-            ref={textareaRef}
-            value={value}
-            rows={1}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            onSelect={syncFromElement}
-            onClick={syncFromElement}
-            onFocus={syncFromElement}
-            onBlur={() => setMention(null)}
-            placeholder="Comment, @mention someone…"
-            aria-label="Write a comment"
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={listOpen}
-            aria-controls={listOpen ? listId : undefined}
-            aria-activedescendant={listOpen ? `${listId}-${active}` : undefined}
-            className="block min-w-0 flex-1 resize-none bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-muted"
-            style={{ lineHeight: `${LINE_HEIGHT}px`, paddingTop: PADDING_Y, paddingBottom: PADDING_Y }}
-          />
-          <div className="flex shrink-0 items-center gap-0.5 p-[3px]">
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={insertAt}
-              aria-label="Mention someone"
-              title="Mention someone"
-              className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-            >
-              <AtSign size={14} />
-            </button>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={send}
-              disabled={empty}
-              aria-label="Send comment"
-              title="Send (Enter)"
-              className="inline-flex size-7 items-center justify-center rounded-lg bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-default disabled:bg-surface-hover disabled:text-muted"
-            >
-              <ArrowUp size={14} strokeWidth={2.25} />
-            </button>
+        <div
+          className={`flex min-w-0 flex-1 flex-col rounded-xl border bg-surface transition-[border-color,box-shadow] focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/15 ${
+            dragging ? "border-accent bg-accent-soft/40 ring-2 ring-accent/20" : "border-border"
+          } ${uploading ? "opacity-70" : ""}`}
+        >
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-2 pt-2">
+              {images.map((img) => (
+                <div
+                  key={img.key}
+                  className="group/chip relative size-14 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-hover"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.url} alt={img.file.name} className="size-full object-cover" />
+                  {!uploading && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => removeImage(img.key)}
+                      aria-label={`Remove ${img.file.name}`}
+                      title="Remove"
+                      className="absolute right-0.5 top-0.5 inline-flex size-5 items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 sm:opacity-0 sm:group-hover/chip:opacity-100 sm:focus-visible:opacity-100"
+                    >
+                      <X size={11} strokeWidth={2.5} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex min-w-0 items-end">
+            <textarea
+              ref={textareaRef}
+              value={value}
+              rows={1}
+              readOnly={uploading}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onSelect={syncFromElement}
+              onClick={syncFromElement}
+              onFocus={syncFromElement}
+              onBlur={() => setMention(null)}
+              placeholder={dragging ? "Drop images to attach" : "Comment, @mention someone…"}
+              aria-label="Write a comment"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={listOpen}
+              aria-controls={listOpen ? listId : undefined}
+              aria-activedescendant={listOpen ? `${listId}-${active}` : undefined}
+              className="block min-w-0 flex-1 resize-none bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-muted"
+              style={{ lineHeight: `${LINE_HEIGHT}px`, paddingTop: PADDING_Y, paddingBottom: PADDING_Y }}
+            />
+            <div className="flex shrink-0 items-center gap-0.5 p-[3px]">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  addImages(imageFiles(e.target.files));
+                  e.target.value = "";
+                  textareaRef.current?.focus();
+                }}
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || images.length >= MAX_ATTACHMENTS}
+                aria-label="Attach images"
+                title="Attach images"
+                className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              >
+                <ImagePlus size={14} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertAt}
+                disabled={uploading}
+                aria-label="Mention someone"
+                title="Mention someone"
+                className="inline-flex size-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              >
+                <AtSign size={14} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void send()}
+                disabled={empty || uploading}
+                aria-label={uploading ? "Uploading" : "Send comment"}
+                title={uploading ? "Uploading…" : "Send (Enter)"}
+                className="inline-flex size-7 items-center justify-center rounded-lg bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-default disabled:bg-surface-hover disabled:text-muted"
+              >
+                {uploading ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <ArrowUp size={14} strokeWidth={2.25} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
+      {uploading && (
+        <p className="pl-8 text-[12px] text-muted" aria-live="polite">
+          Uploading {images.length === 1 ? "image" : `${images.length} images`}…
+        </p>
+      )}
       {error && <p className="pl-8 text-[12px] text-danger">{error}</p>}
 
       {listOpen &&

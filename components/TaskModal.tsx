@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { FunctionReturnType } from "convex/server";
 import {
   CheckSquare,
+  ImagePlus,
   Loader2,
   Plus,
   Square,
@@ -37,6 +38,18 @@ export type CampaignPlacement = {
 };
 
 const UNSORTED: CampaignPlacement = { campaignId: null, projectId: null };
+
+/** Paste / drop inside a comment composer belongs to the comment, not to the task. */
+function isInCommentComposer(target: EventTarget | null): boolean {
+  return Boolean((target as Element | null)?.closest?.("[data-comment-composer]"));
+}
+
+function imageFilesOf(list: FileList | File[] | null | undefined): File[] {
+  return Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
+}
+
+/** A photo picked in the create form: kept local until the task is created. */
+type PendingPhoto = { key: string; file: File; url: string };
 
 export function TaskModal({
   open,
@@ -106,20 +119,88 @@ function TaskCreateForm({
   const [placement, setPlacement] = useState<CampaignPlacement>(defaultCampaign);
   const [assigneeId, setAssigneeId] = useState<Id<"people"> | null | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const uploadImage = useUploadImage();
+
+  // Photos stay local (object URLs) until submit, so cancelling never leaves orphaned files.
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const objectUrls = useRef<Set<string>>(new Set());
+
+  const addPhotos = useCallback((files: File[]) => {
+    if (files.length === 0) return;
+    const added = files.map((file) => {
+      const url = URL.createObjectURL(file);
+      objectUrls.current.add(url);
+      return { key: `${url}`, file, url };
+    });
+    setPhotos((prev) => [...prev, ...added]);
+  }, []);
+
+  const removePhoto = (photo: PendingPhoto) => {
+    URL.revokeObjectURL(photo.url);
+    objectUrls.current.delete(photo.url);
+    setPhotos((prev) => prev.filter((p) => p.key !== photo.key));
+  };
+
+  useEffect(() => {
+    const urls = objectUrls.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  // Paste an image anywhere while the form is open.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isInCommentComposer(e.target)) return;
+      const files = imageFilesOf(e.clipboardData?.files);
+      if (files.length === 0) return;
+      e.preventDefault();
+      addPhotos(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [addPhotos]);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes("Files") || isInCommentComposer(e.target)) return;
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDragOver(false);
+  };
+  const handleDrop = (e: React.DragEvent) => {
+    setIsDragOver(false);
+    if (isInCommentComposer(e.target)) return;
+    const files = imageFilesOf(e.dataTransfer.files);
+    if (files.length === 0) return;
+    e.preventDefault();
+    addPhotos(files);
+  };
 
   const isContent = space === "content";
   // New tasks are assigned to whoever is using the app, unless changed.
   const effectiveAssigneeId = assigneeId !== undefined ? assigneeId : (me?._id ?? null);
   const effectiveProjectId = projectId ?? projects[0]?._id ?? null;
   const needsProject = !isContent && !effectiveProjectId;
+  // A photo on its own is enough; the title is optional then.
+  const canSubmit = (title.trim() !== "" || photos.length > 0) && !needsProject && !submitting;
 
   const submit = async () => {
     const trimmed = title.trim();
-    if (!trimmed || needsProject || submitting) return;
+    if (!canSubmit) return;
     setSubmitting(true);
+    setError(null);
     try {
+      const attachmentIds =
+        photos.length > 0 ? await Promise.all(photos.map((p) => uploadImage(p.file))) : undefined;
       const common = {
         title: trimmed,
+        attachmentIds,
         description: description.trim() || undefined,
         status,
         assigneeId: effectiveAssigneeId ?? undefined,
@@ -138,13 +219,26 @@ function TaskCreateForm({
             projectId: effectiveProjectId ?? undefined,
           });
       onCreated(id);
+    } catch (err) {
+      console.error("Failed to create task:", err);
+      setError("Couldn't create the task. Please try again.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="p-5">
+    <div
+      className={`relative p-5 transition-shadow ${isDragOver ? "ring-2 ring-inset ring-accent/40" : ""}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDragOver && (
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-xl border border-dashed border-accent bg-accent-soft/70 text-[13px] font-medium text-accent">
+          <ImagePlus size={16} className="mr-1.5" /> Drop images to attach
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <h2 className="text-[15px] font-semibold text-foreground">New task</h2>
         <button
@@ -166,7 +260,7 @@ function TaskCreateForm({
             void submit();
           }
         }}
-        placeholder="Task title"
+        placeholder="Task title (optional with a photo)"
         className="mt-4 w-full bg-transparent text-[16px] font-medium text-foreground outline-none placeholder:text-muted"
       />
       <textarea
@@ -176,6 +270,29 @@ function TaskCreateForm({
         rows={3}
         className="mt-2 w-full resize-none bg-transparent text-[13px] leading-relaxed text-muted-strong outline-none placeholder:text-muted"
       />
+
+      {photos.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {photos.map((photo) => (
+            <div
+              key={photo.key}
+              className="group relative size-16 overflow-hidden rounded-lg border border-border bg-surface-hover"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.url} alt="" className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => removePhoto(photo)}
+                disabled={submitting}
+                className="absolute right-0.5 top-0.5 rounded-md bg-black/60 p-0.5 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                aria-label="Remove photo"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {!isContent && projects.length === 0 ? (
         <p className="mt-3 text-[12px] text-muted">
@@ -204,8 +321,28 @@ function TaskCreateForm({
             value={effectiveAssigneeId}
             onChange={setAssigneeId}
           />
+          <label
+            title="Attach photos (or paste / drop them)"
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-surface-hover ${submitting ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <ImagePlus size={12} className="text-muted" />
+            {photos.length > 0 ? `${photos.length} photo${photos.length === 1 ? "" : "s"}` : "Add photo"}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              disabled={submitting}
+              onChange={(e) => {
+                addPhotos(imageFilesOf(e.target.files));
+                e.target.value = "";
+              }}
+            />
+          </label>
         </div>
       )}
+
+      {error && <p className="mt-3 text-[12px] text-danger">{error}</p>}
 
       <div className="mt-5 flex justify-end gap-2 border-t border-border pt-4">
         <Button variant="secondary" size="sm" onClick={onClose}>
@@ -215,9 +352,16 @@ function TaskCreateForm({
           variant="primary"
           size="sm"
           onClick={() => void submit()}
-          disabled={!title.trim() || needsProject || submitting}
+          disabled={!canSubmit}
         >
-          Create task
+          {submitting ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 size={13} className="animate-spin" />
+              {photos.length > 0 ? "Uploading…" : "Creating…"}
+            </span>
+          ) : (
+            "Create task"
+          )}
         </Button>
       </div>
     </div>
@@ -290,6 +434,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
 
   const handlePaste = useCallback(
     (e: React.ClipboardEvent) => {
+      if (isInCommentComposer(e.target)) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const imageFiles: File[] = [];
@@ -334,7 +479,10 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
 
   const saveTitle = () => {
     const trimmed = title.trim();
-    if (trimmed && trimmed !== data.title) void updateTask({ id: taskId, title: trimmed });
+    // Untitled is fine while the task has a photo; otherwise keep the previous title.
+    const allowEmpty = data.attachmentIds !== undefined && data.attachmentIds.length > 0;
+    if (trimmed === data.title.trim()) setTitle(data.title);
+    else if (trimmed || allowEmpty) void updateTask({ id: taskId, title: trimmed });
     else setTitle(data.title);
   };
 
@@ -344,7 +492,12 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
     }
   };
 
+  // An untitled task is its photo: the last one can't go until the task has a title.
+  const lastPhotoLocked =
+    (data.attachmentIds?.length ?? 0) <= 1 && !data.title.trim() && !title.trim();
+
   const removeAttachment = (id: Id<"_storage">) => {
+    if (lastPhotoLocked) return;
     void updateTask({
       id: taskId,
       attachmentIds: (data.attachmentIds ?? []).filter((a) => a !== id),
@@ -372,7 +525,7 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
             onChange={(e) => setTitle(e.target.value)}
             onBlur={saveTitle}
             className="w-full bg-transparent text-[17px] font-semibold text-foreground outline-none placeholder:text-muted"
-            placeholder="Task title"
+            placeholder="Untitled"
           />
           <button
             onClick={onClose}
@@ -480,7 +633,13 @@ function TaskEditorBody({ data, onClose }: { data: TaskDetail; onClose: () => vo
                           e.stopPropagation();
                           removeAttachment(a.id);
                         }}
-                        className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100"
+                        disabled={lastPhotoLocked}
+                        title={
+                          lastPhotoLocked
+                            ? "Add a title before removing the last photo"
+                            : "Remove attachment"
+                        }
+                        className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-0 disabled:group-hover:opacity-40 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100 [@media(hover:none)]:disabled:opacity-40"
                         aria-label="Remove attachment"
                       >
                         <X size={12} />

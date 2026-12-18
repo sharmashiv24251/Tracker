@@ -67,7 +67,14 @@ export function TaskCard({
         )
       )}
 
-      <div className="text-[13px] font-medium leading-snug text-foreground">{task.title}</div>
+      {task.title ? (
+        <div className="text-[13px] font-medium leading-snug text-foreground">{task.title}</div>
+      ) : (
+        // A photo-only task: the cover already says it all.
+        !task.coverUrl && (
+          <div className="text-[13px] font-medium leading-snug text-muted">Untitled</div>
+        )
+      )}
 
       {task.description && (
         <div className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted">
