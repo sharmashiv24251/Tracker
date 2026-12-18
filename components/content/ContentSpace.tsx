@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "convex/react";
-import { Bookmark, ListTodo, Megaphone } from "lucide-react";
+import { Bookmark, ChefHat, ListTodo, Megaphone } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { ContentFilter, EMPTY_FILTER, normalizeFilter } from "@/lib/content";
 import { ContentTab, useNav } from "@/lib/nav";
@@ -10,13 +10,18 @@ import { CampaignFilterBar } from "./campaigns/CampaignFilterBar";
 import { CampaignsModal } from "./campaigns/CampaignsModal";
 import { ReferencesView } from "./references/ReferencesView";
 import { ContentTodoView } from "./todo/ContentTodoView";
+import { RecipesView } from "./recipes/RecipesView";
 
 const TABS: { id: ContentTab; label: string; Icon: typeof Bookmark }[] = [
   { id: "references", label: "References", Icon: Bookmark },
   { id: "todo", label: "To-do", Icon: ListTodo },
+  { id: "recipes", label: "Recipes", Icon: ChefHat },
 ];
 
-/** Content planner: References | To-do, sharing one campaign / project filter. */
+/**
+ * Content planner: References | To-do (sharing one campaign / project filter) | Recipes (how
+ * the good stuff was made; not filed under campaigns, so the filter hides there).
+ */
 export function ContentSpace() {
   const { contentTab, go } = useNav();
   const campaigns = useQuery(api.campaigns.list);
@@ -25,6 +30,7 @@ export function ContentSpace() {
 
   // Campaigns / projects deleted elsewhere fall back gracefully instead of filtering to nothing.
   const filter = normalizeFilter(rawFilter, campaigns);
+  const filtered = contentTab !== "recipes";
 
   const campaignsButton = (className: string) => (
     <button
@@ -68,22 +74,24 @@ export function ContentSpace() {
               );
             })}
           </div>
-          {campaignsButton("inline-flex shrink-0 md:hidden")}
+          {filtered && campaignsButton("inline-flex shrink-0 md:hidden")}
         </div>
 
-        <div className="hidden h-5 w-px shrink-0 bg-border md:block" />
+        {filtered && (
+          <>
+            <div className="hidden h-5 w-px shrink-0 bg-border md:block" />
 
-        <CampaignFilterBar value={filter} onChange={setFilter} />
+            <CampaignFilterBar value={filter} onChange={setFilter} />
 
-        {campaignsButton("hidden shrink-0 md:inline-flex")}
+            {campaignsButton("hidden shrink-0 md:inline-flex")}
+          </>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col pt-3 md:min-h-0 md:pt-4">
-        {contentTab === "references" ? (
-          <ReferencesView filter={filter} />
-        ) : (
-          <ContentTodoView filter={filter} />
-        )}
+        {contentTab === "references" && <ReferencesView filter={filter} />}
+        {contentTab === "todo" && <ContentTodoView filter={filter} />}
+        {contentTab === "recipes" && <RecipesView />}
       </div>
 
       <CampaignsModal open={campaignsOpen} onClose={() => setCampaignsOpen(false)} />

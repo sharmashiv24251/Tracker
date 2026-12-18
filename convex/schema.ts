@@ -40,6 +40,12 @@ export const whiteboardKind = v.union(
   v.literal("stroke"),
 );
 
+/** A tool used in a recipe and what it was used for ("Claude" / "wrote the prompt"). */
+export const recipeTool = v.object({ name: v.string(), use: v.optional(v.string()) });
+
+/** One generation setting of a recipe ("Aspect ratio" / "3:4"). */
+export const recipeSetting = v.object({ label: v.string(), value: v.string() });
+
 export default defineSchema({
   projects: defineTable({
     name: v.string(),
@@ -187,4 +193,22 @@ export default defineSchema({
     .index("by_folderId", ["folderId"])
     .index("by_fileId", ["fileId"])
     .searchIndex("search_name", { searchField: "name" }),
+
+  // Recipes: how a result we were happy with was made, so anyone can make it again. Every list
+  // is short and capped in convex/recipes.ts. `resultIds[0]` is the cover.
+  recipes: defineTable({
+    title: v.string(),
+    summary: v.optional(v.string()),
+    resultIds: v.array(fileRef),
+    tools: v.array(recipeTool),
+    model: v.optional(v.string()),
+    modelId: v.optional(v.string()),
+    settings: v.array(recipeSetting),
+    // What went in besides the prompt (reference images, attachments…).
+    inputs: v.optional(v.string()),
+    prompt: v.optional(v.string()),
+    steps: v.array(v.string()),
+    notes: v.optional(v.string()),
+    addedById: v.optional(v.id("people")),
+  }),
 });

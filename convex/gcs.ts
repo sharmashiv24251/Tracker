@@ -2,7 +2,14 @@
 // No Convex functions are registered here. Signing uses Web Crypto (RSASSA-PKCS1-v1_5 /
 // SHA-256), which the default Convex runtime provides, so no "use node" is needed.
 
-export const UPLOAD_AREAS = ["tasks", "comments", "references", "whiteboard", "drive"] as const;
+export const UPLOAD_AREAS = [
+  "tasks",
+  "comments",
+  "references",
+  "whiteboard",
+  "drive",
+  "recipes",
+] as const;
 export const FILE_AREAS = [...UPLOAD_AREAS, "unfurl"] as const;
 export type UploadArea = (typeof UPLOAD_AREAS)[number];
 export type FileArea = (typeof FILE_AREAS)[number];
@@ -82,7 +89,7 @@ export function normalizeContentType(contentType: string): string {
 
 /** Areas that accept any file type; the others take images only. */
 export function acceptsAnyFile(area: FileArea): boolean {
-  return area === "comments" || area === "references" || area === "drive";
+  return area === "comments" || area === "references" || area === "drive" || area === "recipes";
 }
 
 /**

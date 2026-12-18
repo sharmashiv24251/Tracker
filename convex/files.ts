@@ -31,6 +31,7 @@ const uploadArea = v.union(
   v.literal("references"),
   v.literal("whiteboard"),
   v.literal("drive"),
+  v.literal("recipes"),
 );
 
 const signedPut = v.object({

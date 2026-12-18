@@ -19,6 +19,7 @@ import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
 import type * as people from "../people.js";
 import type * as projects from "../projects.js";
+import type * as recipes from "../recipes.js";
 import type * as references from "../references.js";
 import type * as seed from "../seed.js";
 import type * as subtasks from "../subtasks.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   people: typeof people;
   projects: typeof projects;
+  recipes: typeof recipes;
   references: typeof references;
   seed: typeof seed;
   subtasks: typeof subtasks;

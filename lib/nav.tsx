@@ -9,7 +9,7 @@ import { Id } from "@/convex/_generated/dataModel";
  */
 
 export type Space = "coding" | "content" | "whiteboard" | "drive";
-export type ContentTab = "references" | "todo";
+export type ContentTab = "references" | "todo" | "recipes";
 
 type NavState = {
   space: Space | null;

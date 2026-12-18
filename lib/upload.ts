@@ -13,7 +13,13 @@ import { PreparedImage, prepareImage } from "./image";
  */
 export type FileRef = Id<"files"> | Id<"_storage">;
 
-export type UploadArea = "tasks" | "comments" | "references" | "whiteboard" | "drive";
+export type UploadArea =
+  | "tasks"
+  | "comments"
+  | "references"
+  | "whiteboard"
+  | "drive"
+  | "recipes";
 export type FileKind = "image" | "video" | "file";
 
 export const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
@@ -24,7 +30,7 @@ export const MAX_DRIVE_FILE_BYTES = 5 * 1024 * 1024 * 1024;
 
 /** Areas where any file may be uploaded; the others take images only. */
 export function acceptsAnyFile(area: UploadArea): boolean {
-  return area === "comments" || area === "references" || area === "drive";
+  return area === "comments" || area === "references" || area === "drive" || area === "recipes";
 }
 
 export function fileKind(contentType: string | null | undefined): FileKind {

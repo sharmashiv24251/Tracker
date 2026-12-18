@@ -5,7 +5,7 @@ import { Space, useNav } from "@/lib/nav";
 
 export const SPACES: { id: Space; label: string; subline: string; Icon: typeof Code2 }[] = [
   { id: "coding", label: "Coding", subline: "Tasks & the board", Icon: Code2 },
-  { id: "content", label: "Content", subline: "References & things to make", Icon: PenLine },
+  { id: "content", label: "Content", subline: "References, to-dos & recipes", Icon: PenLine },
   { id: "whiteboard", label: "Whiteboard", subline: "Think out loud, in shapes", Icon: Shapes },
   { id: "drive", label: "Drive", subline: "Files we all need, in one place", Icon: HardDrive },
 ];
