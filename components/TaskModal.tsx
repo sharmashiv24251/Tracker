@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { FunctionReturnType } from "convex/server";
-import { CheckSquare, Loader2, Plus, Square, Trash2, UploadCloud, X } from "lucide-react";
+import { CheckSquare, Loader2, Plus, Square, Trash2, UploadCloud, X, ZoomIn } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { Status } from "@/lib/status";
@@ -12,6 +12,7 @@ import { Modal } from "./ui/Modal";
 import { Button } from "./ui/Button";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { AssigneePicker, ProjectPicker, StatusPicker } from "./pickers";
+import { ImageLightbox, LightboxImage } from "./ImageLightbox";
 
 type TaskDetail = NonNullable<FunctionReturnType<typeof api.tasks.get>>;
 type SubtaskDetail = TaskDetail["subtasks"][number];
@@ -177,6 +178,9 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
   const [uploading, setUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Track the viewed attachment by id so the viewer closes itself if that
+  // attachment is removed, and stays on the right image if the list changes.
+  const [viewerId, setViewerId] = useState<string | null>(null);
 
   useEffect(() => {
     if (data) {
@@ -285,6 +289,11 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
     });
   };
 
+  const viewerImages: LightboxImage[] = data.attachments.flatMap((a) =>
+    a.url ? [{ id: a.id, url: a.url }] : [],
+  );
+  const viewerIndex = viewerId ? viewerImages.findIndex((img) => img.id === viewerId) : -1;
+
   const addSubtask = async () => {
     const text = newSubtask.trim();
     if (!text) return;
@@ -372,11 +381,29 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
                       key={a.id}
                       className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-surface-hover"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={a.url} alt="" className="h-full w-full object-cover" />
                       <button
-                        onClick={() => removeAttachment(a.id)}
-                        className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100"
+                        type="button"
+                        onClick={() => setViewerId(a.id)}
+                        className="block h-full w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+                        aria-label="View attachment"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={a.url}
+                          alt=""
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
+                        />
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition-all group-hover:bg-black/25 group-hover:opacity-100">
+                          <ZoomIn size={18} />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeAttachment(a.id);
+                        }}
+                        className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white opacity-0 transition-opacity hover:bg-black/80 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:p-1.5 [@media(hover:none)]:opacity-100"
                         aria-label="Remove attachment"
                       >
                         <X size={12} />
@@ -475,6 +502,13 @@ function TaskEditor({ taskId, onClose }: { taskId: Id<"tasks">; onClose: () => v
           Done
         </Button>
       </div>
+
+      <ImageLightbox
+        images={viewerImages}
+        index={viewerIndex >= 0 ? viewerIndex : null}
+        onIndexChange={(i) => setViewerId(viewerImages[i]?.id ?? null)}
+        onClose={() => setViewerId(null)}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

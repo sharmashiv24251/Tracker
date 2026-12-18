@@ -11,8 +11,11 @@ import { MobileTaskList } from "@/components/MobileTaskList";
 import { TaskModal } from "@/components/TaskModal";
 import { ProjectsModal } from "@/components/ProjectsModal";
 import { PeopleModal } from "@/components/PeopleModal";
+import { useFolder } from "@/components/FolderSwitcher";
+import { ContentComingSoon } from "@/components/ContentComingSoon";
 
 export default function Home() {
+  const [folder, setFolder] = useFolder();
   const tasks = useQuery(api.tasks.list);
 
   const [selectedProjectId, setSelectedProjectId] = useState<Id<"projects"> | null>(null);
@@ -48,6 +51,8 @@ export default function Home() {
   return (
     <div className="flex min-h-screen flex-1 flex-col">
       <Header
+        folder={folder}
+        onFolderChange={setFolder}
         selectedProjectId={selectedProjectId}
         onSelectProject={setSelectedProjectId}
         selectedAssigneeId={selectedAssigneeId}
@@ -58,7 +63,9 @@ export default function Home() {
       />
 
       <main className="flex flex-1 flex-col pt-3 md:pt-5">
-        {tasks === undefined ? (
+        {folder === "content" ? (
+          <ContentComingSoon />
+        ) : tasks === undefined ? (
           <div className="flex flex-1 items-center justify-center text-[13px] text-muted">
             Loading…
           </div>
